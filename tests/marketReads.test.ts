@@ -45,9 +45,10 @@ describe('orders', () => {
   test('sorts newest first unless sortBy is given', async () => {
     listOrders.mockResolvedValue({ orders: [], hasNextPage: false, cursor: null });
 
-    await gondi.orders({ side: OrderSide.Bid });
+    await gondi.orders({ side: OrderSide.Bid, collections: [7] });
     await gondi.orders({
       side: OrderSide.Bid,
+      collections: [7],
       sortBy: [{ field: OrderSortField.Expiration, order: Ordering.Asc }],
     });
 
@@ -63,6 +64,17 @@ describe('orders', () => {
         sortBy: [{ field: OrderSortField.Expiration, order: Ordering.Asc }],
       }),
     );
+  });
+
+  test.each([
+    ['no filter', {}],
+    ['only a side', { side: OrderSide.Ask }],
+    ['empty scopes', { collections: [], traits: [], nfts: [], makers: [] }],
+  ])('refuses a read with %s before calling the API', async (_name, props) => {
+    await expect(gondi.orders(props)).rejects.toThrow(
+      'orders needs collections, traits, nfts or makers',
+    );
+    expect(listOrders).not.toHaveBeenCalled();
   });
 
   test('maps every filter onto the API names', async () => {
