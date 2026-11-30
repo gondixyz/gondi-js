@@ -133,6 +133,7 @@ export type ListListingsProps = {
   cursor?: string | null;
 };
 
+/** The filters of `Gondi.orders`; at least one of `collections`, `traits`, `nfts` or `makers` is required. */
 export type ListOrdersProps = {
   side?: OrderSide;
   collections?: number[];

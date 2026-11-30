@@ -1,3 +1,31 @@
+# Breaking Changes 0.66.0
+
+## Important
+
+`gondi.orders` needs at least one of `collections`, `traits`, `nfts` or `makers`, and throws before calling the API without one.
+
+## Table of Contents
+
+- [Scoped order reads](#scoped-order-reads)
+
+## Scoped order reads
+
+**Description:**
+
+- BREAKING: `gondi.orders` throws `orders needs collections, traits, nfts or makers` when none of those filters is given, or every one given is empty. A call with only `side`, `currencies`, `statuses`, `sortBy` or `excludeMakers` no longer reaches the API.
+
+**Reason:**
+
+The GONDI API refuses a `listOrdersV2` read that nothing scopes: it sorted every order GONDI indexes and timed out. Throwing in the SDK names the missing filter instead of surfacing the API's input error.
+
+**Migration Steps:**
+
+- Pass the collections, traits, items or makers the read is about:
+
+```typescript
+const { orders } = await gondi.orders({ side: OrderSide.Ask, collections: [collectionId] });
+```
+
 # New Features 0.65.0
 
 ## Important
