@@ -1,3 +1,61 @@
+# New Features 0.68.0
+
+## Important
+
+The SDK can now wrap a naked CryptoPunk into the legacy Wrapped CryptoPunks contract and unwrap it back, one transaction per step. Existing calls keep working.
+
+## Table of Contents
+
+- [Wrap and unwrap Wrapped CryptoPunks](#wrap-and-unwrap-wrapped-cryptopunks)
+
+## Wrap and unwrap Wrapped CryptoPunks
+
+**Description:**
+
+- NEW: `gondi.wrappedPunkState({ tokenId })` reads where the wallet's punk stands: `'wallet'` (held naked), `'proxy'` (in the wallet's Wrapped CryptoPunks proxy, ready to mint), `'wrapped'` (the wallet holds its Wrapped CryptoPunks token) or `'other'`. The `WrappedPunkState` type is exported.
+- NEW: `gondi.hasWrappedPunkProxy()` and `gondi.registerWrappedPunkProxy()`: the contract needs a proxy registered once per wallet before any punk can be wrapped. Registering refuses a wallet that already has one.
+- NEW: `gondi.transferPunkToWrappedPunkProxy({ tokenId })` moves a punk the wallet holds into its proxy, and `gondi.mintWrappedPunk({ tokenId })` wraps a punk waiting there, minting the token to the wallet.
+- NEW: `gondi.burnWrappedPunk({ tokenId })` burns the wallet's Wrapped CryptoPunks token and returns the naked punk to the wallet.
+- Each write refuses a punk in any other state, and returns `{ txHash, waitTxInBlock }`.
+- NEW: `WrappedPunks` in the address book (`WRAPPED_PUNKS` overrides it on Anvil) and a `contracts.WrappedPunks(address)` client.
+
+**Migration Steps:**
+
+- None. To wrap a punk, run only the steps its state still needs:
+
+```typescript
+if (!(await gondi.hasWrappedPunkProxy())) {
+  await(await gondi.registerWrappedPunkProxy()).waitTxInBlock();
+}
+if ((await gondi.wrappedPunkState({ tokenId })) === 'wallet') {
+  await(await gondi.transferPunkToWrappedPunkProxy({ tokenId })).waitTxInBlock();
+}
+if ((await gondi.wrappedPunkState({ tokenId })) === 'proxy') {
+  await(await gondi.mintWrappedPunk({ tokenId })).waitTxInBlock();
+}
+```
+
+# New Features 0.67.0
+
+## Important
+
+An ask's OpenSea listing can now pay the collection's optional creator fees. Existing calls keep working.
+
+## Table of Contents
+
+- [Optional creator fees on OpenSea](#optional-creator-fees-on-opensea)
+
+## Optional creator fees on OpenSea
+
+**Description:**
+
+- NEW: `SingleNftOrderInput.openSeaPaysOptionalCreatorFees` (default `false`). Set on an ask passed to `makeOrdersOnOpenSea`, it makes the ask's OpenSea listing also pay the creator fees the collection asks without OpenSea enforcing them, out of what the seller receives on OpenSea. The API refuses it on a bid and outside `makeOrdersOnOpenSea`.
+- ENHANCEMENT: regenerated GraphQL types, including `OpenSeaListingTerms.optionalCreatorFees`.
+
+```typescript
+await gondi.makeOrdersOnOpenSea([{ ...askInput, openSeaPaysOptionalCreatorFees: true }]);
+```
+
 # Breaking Changes 0.66.0
 
 ## Important

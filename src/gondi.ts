@@ -622,7 +622,9 @@ export class Gondi {
    * saying why OpenSea did not take it, with a `failureReason` when the caller can act on it:
    * `relistOrdersOnOpenSea` signs a failed listing again. An order's `openSeaPrice`, at least its
    * `price`, prices its OpenSea listing on its own, so the seller can receive there what they do
-   * on GONDI after OpenSea's higher fees.
+   * on GONDI after OpenSea's higher fees. An ask's `openSeaPaysOptionalCreatorFees` makes its
+   * OpenSea listing also pay the creator fees the collection asks without OpenSea enforcing them
+   * (the API's `OpenSeaListingTerms.optionalCreatorFees`), out of what the seller receives there.
    *
    * A single public WETH bid on one ERC-721 item on Ethereum bids on OpenSea too, at its
    * `openSeaPrice` on OpenSea's 0.01 WETH steps. The wallet then signs twice: the batch, and the
@@ -2368,6 +2370,123 @@ export class Gondi {
     return minedTransaction(this.bcClient, txHash);
   }
 
+  /**
+   * Where the wallet's CryptoPunk `tokenId` stands on its way into the legacy Wrapped CryptoPunks
+   * contract, read from chain: `'wallet'` while the wallet holds it naked, `'proxy'` once it sits
+   * in the wallet's registered proxy waiting for {@link mintWrappedPunk}, `'wrapped'` once the
+   * wallet holds its Wrapped CryptoPunks token, and `'other'` when none of these holds.
+   *
+   * IMPLEMENTATION NOTE: the punks market's `punkIndexToAddress` names the punk's holder and
+   * `WrappedPunk.proxyInfo` the wallet's proxy (the zero address until `registerProxy`); a
+   * wrapped punk is held by the wrapper contract, which mints its token to the wallet
+   * (https://www.wrappedpunks.com/about,
+   * https://etherscan.io/address/0xb7f7f6c52f2e2fdb1963eab30438024864c313f6#code).
+   */
+  async wrappedPunkState({ tokenId }: { tokenId: bigint }): Promise<WrappedPunkState> {
+    return (await this._wrappedPunkHolding(tokenId)).state;
+  }
+
+  /**
+   * Whether the wallet has registered its Wrapped CryptoPunks proxy, which wrapping a punk into
+   * that contract needs once per wallet ({@link registerWrappedPunkProxy}).
+   */
+  async hasWrappedPunkProxy() {
+    const { WrappedPunks: wrapperAddress } = getContracts(this.wallet.chain);
+    const proxy = await this.contracts
+      .WrappedPunks(wrapperAddress)
+      .contract.read.proxyInfo([this.wallet.account.address]);
+    return !areSameAddress(proxy, zeroAddress);
+  }
+
+  /**
+   * Registers the wallet's Wrapped CryptoPunks proxy, the one-time transaction before any punk can
+   * be moved into it. Refuses a wallet that already has one: the contract would revert.
+   */
+  async registerWrappedPunkProxy() {
+    if (await this.hasWrappedPunkProxy()) {
+      throw new Error('The wallet already has a Wrapped CryptoPunks proxy');
+    }
+    const { WrappedPunks: wrapperAddress } = getContracts(this.wallet.chain);
+    const txHash = await this.contracts
+      .WrappedPunks(wrapperAddress)
+      .safeContractWrite.registerProxy([]);
+    return minedTransaction(this.bcClient, txHash);
+  }
+
+  /**
+   * Moves the wallet's naked CryptoPunk `tokenId` into its Wrapped CryptoPunks proxy, the step
+   * before {@link mintWrappedPunk}. Refuses a punk the wallet does not hold, and a wallet with no
+   * proxy, which would send the punk to the zero address.
+   */
+  async transferPunkToWrappedPunkProxy({ tokenId }: { tokenId: bigint }) {
+    const { state, proxy, punksAddress } = await this._wrappedPunkHolding(tokenId);
+    if (state !== 'wallet') {
+      throw new Error(`Punk ${tokenId} is not held by the wallet (${state})`);
+    }
+    if (areSameAddress(proxy, zeroAddress)) {
+      throw new Error('The wallet has no Wrapped CryptoPunks proxy');
+    }
+    const txHash = await this.contracts
+      .Cryptopunks(punksAddress)
+      .safeContractWrite.transferPunk([proxy, tokenId]);
+    return minedTransaction(this.bcClient, txHash);
+  }
+
+  /**
+   * Wraps the CryptoPunk `tokenId` waiting in the wallet's proxy into Wrapped CryptoPunks, minting
+   * its token to the wallet. Refuses a punk that is not in the proxy.
+   */
+  async mintWrappedPunk({ tokenId }: { tokenId: bigint }) {
+    const { state, wrapperAddress } = await this._wrappedPunkHolding(tokenId);
+    if (state !== 'proxy') {
+      throw new Error(
+        `Punk ${tokenId} is not in the wallet's Wrapped CryptoPunks proxy (${state})`,
+      );
+    }
+    const txHash = await this.contracts
+      .WrappedPunks(wrapperAddress)
+      .safeContractWrite.mint([tokenId]);
+    return minedTransaction(this.bcClient, txHash);
+  }
+
+  /**
+   * Unwraps the wallet's Wrapped CryptoPunks token `tokenId` back into a naked CryptoPunk: the
+   * contract burns the token and hands the punk to the wallet, in one transaction. Refuses unless
+   * the wallet holds the token, so one held by a loan, a vault or someone else is never sent.
+   */
+  async burnWrappedPunk({ tokenId }: { tokenId: bigint }) {
+    const { state, wrapperAddress } = await this._wrappedPunkHolding(tokenId);
+    if (state !== 'wrapped') {
+      throw new Error(`Punk ${tokenId} is not wrapped in the wallet (${state})`);
+    }
+    const txHash = await this.contracts
+      .WrappedPunks(wrapperAddress)
+      .safeContractWrite.burn([tokenId]);
+    return minedTransaction(this.bcClient, txHash);
+  }
+
+  /** The punk's legacy wrap state with the addresses its wrap and unwrap transactions need. */
+  private async _wrappedPunkHolding(tokenId: bigint) {
+    const { Cryptopunks: punksAddress, WrappedPunks: wrapperAddress } = getContracts(
+      this.wallet.chain,
+    );
+    const wrapper = this.contracts.WrappedPunks(wrapperAddress);
+    const account = this.wallet.account.address;
+    const [holder, proxy] = await Promise.all([
+      this.contracts.Cryptopunks(punksAddress).contract.read.punkIndexToAddress([tokenId]),
+      wrapper.contract.read.proxyInfo([account]),
+    ]);
+    const stateOf = async (): Promise<WrappedPunkState> => {
+      if (areSameAddress(holder, account)) return 'wallet';
+      if (!areSameAddress(proxy, zeroAddress) && areSameAddress(holder, proxy)) return 'proxy';
+      const isWrapped =
+        areSameAddress(holder, wrapperAddress) &&
+        areSameAddress(await wrapper.contract.read.ownerOf([tokenId]), account);
+      return isWrapped ? 'wrapped' : 'other';
+    };
+    return { state: await stateOf(), proxy, punksAddress, wrapperAddress };
+  }
+
   /** The punk's wrap state with the addresses the wrap and unwrap transactions need. */
   private async _punk721Holding(tokenId: bigint) {
     const { Cryptopunks: punksAddress, Cryptopunks721: wrapperAddress } = getContracts(
@@ -2586,6 +2705,9 @@ export type BurnAndWithdrawArgs = {
 
 /** Where a CryptoPunk stands on its way into CryptoPunks 721; see `Gondi.punk721WrapState`. */
 export type Punk721WrapState = 'wallet' | 'stash' | 'wrapped' | 'other';
+
+/** Where a CryptoPunk stands on its way into Wrapped CryptoPunks; see `Gondi.wrappedPunkState`. */
+export type WrappedPunkState = 'wallet' | 'proxy' | 'wrapped' | 'other';
 
 type wrapOldERC721Args = {
   collection: {
