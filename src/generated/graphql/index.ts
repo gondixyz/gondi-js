@@ -18,14 +18,20 @@ export type Scalars = {
   Float: number;
   Address: Address;
   BigInt: bigint;
+  /** Date (isoformat) */
   Date: any;
+  /** Date with time (isoformat) */
   DateTime: Date;
   Hash: Hash;
   Hex: Hex;
+  /** 64-bit integer as a JSON number. */
   Int64: any;
+  /** The `JSON` scalar type represents JSON values as specified by [ECMA-404](https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf). */
   JSON: object;
   Signature: Hex;
+  /** Represents a file upload. */
   Upload: any;
+  /** Represents NULL values */
   Void: any;
 };
 
@@ -984,9 +990,15 @@ export type BuyNowPayLaterOrder = Event &
     startTime: Scalars['DateTime'];
     status: Scalars['String'];
     stealth: Scalars['Boolean'];
-    /** A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's net amount; null for an ask.
+     * @deprecated Bids rank on their raw net amount; read netAmount instead.
+     */
     steppedNetAmount?: Maybe<Scalars['BigInt']>;
-    /** A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's price; null for an ask.
+     * @deprecated Bids rank on their raw price; read price instead.
+     */
     steppedPrice?: Maybe<Scalars['BigInt']>;
     taker: Scalars['Address'];
     takerName?: Maybe<Scalars['String']>;
@@ -1044,6 +1056,8 @@ export type Collection = Node & {
   bestOffer?: Maybe<BestOffer>;
   /** The best-offer policy's pick for each duration on offer, shortest first. */
   bestOffersByDuration: Array<BestOffer>;
+  /** Whether a collection bid can be published on the collection. False when its actions are disabled, and for a collection spanning a whole contract Gondi indexes only part of, where the bid would reach tokens it does not list. Trait, set and single-NFT bids do not depend on it. */
+  collectionBidsEnabled: Scalars['Boolean'];
   collectionUrl?: Maybe<Scalars['String']>;
   contractData: ContractData;
   description?: Maybe<Scalars['String']>;
@@ -1187,6 +1201,8 @@ export type CollectionFollowSortInput = {
 
 export enum CollectionHolderSortField {
   OwnedAmount = 'OWNED_AMOUNT',
+  /** ETH the holder bought plus sold in the collection since the list's since, the same sum as Holder.acquired plus Holder.sold; holders with equal volume follow by owned amount. */
+  Volume = 'VOLUME',
 }
 
 export type CollectionHolderSortInput = {
@@ -1351,9 +1367,15 @@ export type CollectionOrder = Event &
     startTime: Scalars['DateTime'];
     status: Scalars['String'];
     stealth: Scalars['Boolean'];
-    /** A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's net amount; null for an ask.
+     * @deprecated Bids rank on their raw net amount; read netAmount instead.
+     */
     steppedNetAmount?: Maybe<Scalars['BigInt']>;
-    /** A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's price; null for an ask.
+     * @deprecated Bids rank on their raw price; read price instead.
+     */
     steppedPrice?: Maybe<Scalars['BigInt']>;
     taker: Scalars['Address'];
     takerName?: Maybe<Scalars['String']>;
@@ -1529,11 +1551,7 @@ export type CollectionStatistics = {
   /** @deprecated Field deprecated */
   totalVolume1y?: Maybe<Scalars['Float']>;
   /** @deprecated Field deprecated */
-  totalVolume2m?: Maybe<Scalars['Float']>;
-  /** @deprecated Field deprecated */
   totalVolume3m?: Maybe<Scalars['Float']>;
-  /** @deprecated Field deprecated */
-  totalVolume4m?: Maybe<Scalars['Float']>;
 };
 
 export type CollectionStatisticsFloorPriceAtArgs = {
@@ -1686,25 +1704,13 @@ export type Currency = Node & {
   currentUsdcPrice?: Maybe<Scalars['Float']>;
   decimals: Scalars['Int'];
   id: Scalars['String'];
-  /** @deprecated Use rate_at_times instead. */
-  rateAtTime?: Maybe<Scalars['Float']>;
   rateAtTimes: Array<Maybe<Scalars['Float']>>;
   symbol: Scalars['String'];
-  /** @deprecated Use usdc_price_at_times instead. */
-  usdcPriceAtTime?: Maybe<Scalars['Float']>;
   usdcPriceAtTimes: Array<Maybe<Scalars['Float']>>;
-};
-
-export type CurrencyRateAtTimeArgs = {
-  timestamp: Scalars['DateTime'];
 };
 
 export type CurrencyRateAtTimesArgs = {
   timestamps: Array<Scalars['DateTime']>;
-};
-
-export type CurrencyUsdcPriceAtTimeArgs = {
-  timestamp: Scalars['DateTime'];
 };
 
 export type CurrencyUsdcPriceAtTimesArgs = {
@@ -1957,11 +1963,6 @@ export type Edition = Node & {
   image?: Maybe<Asset>;
   /** Whether any wallet of the authenticated user's account follows this edition. False when anonymous. */
   isFollowed: Scalars['Boolean'];
-  /**
-   * Deprecated
-   * @deprecated This field is deprecated and will be removed in the future
-   */
-  isWholeCollection: Scalars['Boolean'];
   name: Scalars['String'];
   offersEnabled: Scalars['Boolean'];
   sampleNft?: Maybe<Nft>;
@@ -2124,6 +2125,7 @@ export type ForWalletsInput = {
   borrowersWallets?: InputMaybe<Array<Scalars['Address']>>;
   buyOfferMakersWallets?: InputMaybe<Array<Scalars['Address']>>;
   lendersWallets?: InputMaybe<Array<Scalars['Address']>>;
+  liveBuyOfferMakersWallets?: InputMaybe<Array<Scalars['Address']>>;
   loanOfferLendersWallets?: InputMaybe<Array<Scalars['Address']>>;
   ownersWallets?: InputMaybe<Array<Scalars['Address']>>;
 };
@@ -2449,6 +2451,23 @@ export type HolderEdge = {
   node: Holder;
 };
 
+/** What a short import link opens: a page of a wallet, its import page or its profile's items, with the tags that attribute the visit to the message that carried the link. */
+export type ImportShortLink = {
+  __typename?: 'ImportShortLink';
+  destination: ImportShortLinkDestination;
+  utmCampaign: Scalars['String'];
+  utmContent: Scalars['String'];
+  utmMedium: Scalars['String'];
+  utmSource: Scalars['String'];
+  walletAddress: Scalars['Address'];
+};
+
+/** The page of the wallet a short import link opens: IMPORT, its import page; PROFILE_ITEMS, its profile on the items tab. */
+export enum ImportShortLinkDestination {
+  Import = 'IMPORT',
+  ProfileItems = 'PROFILE_ITEMS',
+}
+
 /** A gallery curated on another site, as a new gallery here can take it: the works GONDI indexes, in the source's order. Nothing is saved. */
 export type ImportableGallery = {
   __typename?: 'ImportableGallery';
@@ -2568,8 +2587,6 @@ export enum LendingMarketPeriod {
   Days_7 = 'DAYS_7',
   Days_30 = 'DAYS_30',
   Hours_24 = 'HOURS_24',
-  /** @deprecated Use HOURS_24, a rolling 24-hour window. */
-  Today = 'TODAY',
 }
 
 export type LendingMarketPeriodStatistics = {
@@ -2577,8 +2594,8 @@ export type LendingMarketPeriodStatistics = {
   /** Percent change from the matching prior window; null if either total is unavailable or the prior total is zero. */
   accruedDeltaPct?: Maybe<Scalars['Float']>;
   /**
-   * Current lender interest accrual in micro-USD per second for Today only; null for 24H/7D/30D or unavailable conversion.
-   * @deprecated Only serves the deprecated TODAY period; HOURS_24, DAYS_7 and DAYS_30 refresh with the poll.
+   * Always null: it served the TODAY period, which is gone.
+   * @deprecated Always null since the TODAY period was removed; HOURS_24, DAYS_7 and DAYS_30 refresh with the poll.
    */
   accruedRateUsdPerSecond?: Maybe<Scalars['BigInt']>;
   /** Lender interest accrued in the window, in micro-USD; null if conversion is unavailable. */
@@ -2599,7 +2616,7 @@ export type LendingMarketPeriodStatistics = {
   originatedDeltaPct?: Maybe<Scalars['Float']>;
   /** Principal of loans initiated in the window at current USD rates, in micro-USD; null if conversion is unavailable. */
   originatedUsd?: Maybe<Scalars['BigInt']>;
-  /** Rolling 24 hours, 7 days, or 30 days; TODAY (deprecated) is the elapsed UTC day. */
+  /** Rolling 24 hours, 7 days, or 30 days. */
   period: LendingMarketPeriod;
   /** Sales recorded in the window, priced or not. */
   salesCount: Scalars['Int'];
@@ -2623,7 +2640,7 @@ export type LendingMarketPulse = {
   outstandingPrincipalUsd?: Maybe<Scalars['BigInt']>;
   /** Net lender interest paid in the rolling 30 days, valued at payment-time rates, in micro-USD. Null if any rate is unavailable. */
   paidInterest30dUsd?: Maybe<Scalars['BigInt']>;
-  /** Rolling 24H/7D/30D and deprecated Today activity at the same snapshot time. */
+  /** Rolling 24H/7D/30D activity at the same snapshot time. */
   periods: Array<LendingMarketPeriodStatistics>;
   /** Outstanding principal by currency from latest collection samples. */
   principalByCurrency: Array<LendingMarketCurrencyAmount>;
@@ -3560,9 +3577,15 @@ export type MultipleTraitOrder = Event &
     startTime: Scalars['DateTime'];
     status: Scalars['String'];
     stealth: Scalars['Boolean'];
-    /** A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's net amount; null for an ask.
+     * @deprecated Bids rank on their raw net amount; read netAmount instead.
+     */
     steppedNetAmount?: Maybe<Scalars['BigInt']>;
-    /** A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's price; null for an ask.
+     * @deprecated Bids rank on their raw price; read price instead.
+     */
     steppedPrice?: Maybe<Scalars['BigInt']>;
     taker: Scalars['Address'];
     takerName?: Maybe<Scalars['String']>;
@@ -3673,6 +3696,8 @@ export type Mutation = {
   publishSellAndRepayOrder: SellAndRepayOrderSignatureRequestExtraSeaportData;
   /** Count one open of a published gallery. Opens by the gallery's own account and of drafts are not counted; returns whether it counted. */
   recordGalleryVisit: Scalars['Boolean'];
+  /** Count an open of a short import link (gondi.xyz/i/<code>), reported by the page it lands on once it has rendered in a browser, so a link preview's fetch is never counted. A reload within a minute counts once; returns whether this open counted. */
+  recordImportShortLinkOpen: Scalars['Boolean'];
   recordItemVisit: Scalars['Boolean'];
   /** Refreshes NFT metadata and image */
   refreshNftMetadata: Nft;
@@ -3879,7 +3904,6 @@ export type MutationHideOffersArgs = {
 };
 
 export type MutationHideOrderArgs = {
-  orderId?: InputMaybe<Scalars['Int']>;
   orderIdInt64?: InputMaybe<Scalars['Int64']>;
 };
 
@@ -3944,6 +3968,10 @@ export type MutationPublishSellAndRepayOrderArgs = {
 export type MutationRecordGalleryVisitArgs = {
   galleryId: Scalars['Int'];
   turnstileToken: Scalars['String'];
+};
+
+export type MutationRecordImportShortLinkOpenArgs = {
+  code: Scalars['String'];
 };
 
 export type MutationRecordItemVisitArgs = {
@@ -4047,7 +4075,6 @@ export type MutationShowOfferArgs = {
 };
 
 export type MutationShowOrderArgs = {
-  orderId?: InputMaybe<Scalars['Int']>;
   orderIdInt64?: InputMaybe<Scalars['Int64']>;
 };
 
@@ -4493,11 +4520,6 @@ export type NftStatistics = {
   highestBid?: Maybe<Order>;
   lastSale?: Maybe<Sale>;
   loansTotalVolume: Scalars['BigInt'];
-  /**
-   * Deprecated field. Use number_of_offers_for_currencies instead.
-   * @deprecated Use number_of_offers_for_currencies instead.
-   */
-  numberOfOffers: Scalars['Float'];
   numberOfOffersForCurrencies: Scalars['Int'];
   /** @deprecated Trait floor price is not available */
   topTraitFloorPrice?: Maybe<CurrencyAmount>;
@@ -4508,10 +4530,6 @@ export type NftStatisticsHighestBidArgs = {
 };
 
 export type NftStatisticsLoansTotalVolumeArgs = {
-  currencyAddress: Scalars['Address'];
-};
-
-export type NftStatisticsNumberOfOffersArgs = {
   currencyAddress: Scalars['Address'];
 };
 
@@ -4647,6 +4665,7 @@ export enum NotificationEvent {
   BuyOffer = 'BUY_OFFER',
   CollectionOfferFilled = 'COLLECTION_OFFER_FILLED',
   LiquidityReward = 'LIQUIDITY_REWARD',
+  ListingImport = 'LISTING_IMPORT',
   LoanDefaulted = 'LOAN_DEFAULTED',
   LoanExtended = 'LOAN_EXTENDED',
   LoanOffer = 'LOAN_OFFER',
@@ -4919,6 +4938,7 @@ export type OpenSeaListingTerms = {
   creatorFees: Array<PlatformFee>;
   listingCurrency: Scalars['Address'];
   marketplaceFeeBps: Scalars['BigInt'];
+  optionalCreatorFees: Array<PlatformFee>;
 };
 
 /** What holds an approval, which decides how it can be used. */
@@ -4962,9 +4982,15 @@ export type Order = {
   startTime: Scalars['DateTime'];
   status: Scalars['String'];
   stealth: Scalars['Boolean'];
-  /** A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid. */
+  /**
+   * A bid's net amount; null for an ask.
+   * @deprecated Bids rank on their raw net amount; read netAmount instead.
+   */
   steppedNetAmount?: Maybe<Scalars['BigInt']>;
-  /** A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid. */
+  /**
+   * A bid's price; null for an ask.
+   * @deprecated Bids rank on their raw price; read price instead.
+   */
   steppedPrice?: Maybe<Scalars['BigInt']>;
   taker: Scalars['Address'];
   takerName?: Maybe<Scalars['String']>;
@@ -5650,6 +5676,8 @@ export type Query = {
   getWalletTradingSummary: WalletTradingSummary;
   globalSearch: Array<GlobalSearchResult>;
   globalSearchV2: GlobalSearchV2Results;
+  /** The wallet and tags behind the code of a short import link (gondi.xyz/i/<code>); null for a code nobody was sent. */
+  importShortLink?: Maybe<ImportShortLink>;
   /** The galleries behind a link to a gallery.so profile or gallery, each ready to open as a new gallery: its name, description and the works GONDI indexes, in the source's order, with the source's sections as chapters. Nothing is saved. At most 20 galleries of 200 works. */
   importableGalleries: Array<ImportableGallery>;
   isUsernameAvailable: Scalars['Boolean'];
@@ -5699,7 +5727,7 @@ export type Query = {
   listEditions: EditionConnection;
   /** List editions, and with includeErc1155 the ERC1155 NFTs no edition groups, filtered by collection, IDs, artists, tiers, or search term. An ERC1155 token is an edition of its own: its copies are units of one NFT rather than one NFT each, so it has no edition row to be listed as. Supersedes listEditions, which cannot return them: a union node would invalidate every selection on that field. */
   listEditionsV2: EditionNftConnection;
-  /** List all activities. Includes loan activities, loan offers, loan renegotiations, trade orders, nft transfers, and ERC-721 mints whose NFT is indexed when eventTypes asks for MINT, which leaving eventTypes out does not; activityUpdates does not stream mints. priceUsd bounds are USD amounts converted with current rates; events without a priced amount (transfers, mints, loan listings, executed trades) are excluded while a price filter is set. */
+  /** List all activities. Includes loan activities, loan offers, loan renegotiations, trade orders, nft transfers, and ERC-721 mints whose NFT is indexed when eventTypes asks for MINT, which leaving eventTypes out does not; activityUpdates does not stream mints. priceUsd bounds are USD amounts converted with current rates; events without a priced amount (transfers, mints, loan listings, executed trades) are excluded while a price filter is set. A `users` filter naming a wallet that is not the caller's own or confirmed linked wallet lists no loan offers. */
   listEvents: EventConnection;
   /** The galleries directory: every profile's published galleries that show at least one work. Most recently published first unless `sortBy` says otherwise; ties go to the most recently published. */
   listGalleries: GalleryConnection;
@@ -5773,7 +5801,7 @@ export type Query = {
   nftGalleries: Array<Gallery>;
   /** Every notification event on every channel it reaches, as the viewer's account has it. The most recent choice any of its linked wallets made is the one in force. */
   notificationPreferences: Array<NotificationPreference>;
-  /** The rung prices an auto-bid rule with this range would sign, lowest first: the collection's bid-step grid between minPrice and maxPrice, thinned to at most 16 rungs. */
+  /** The rung prices an auto-bid rule with this range would sign, lowest first: the currency's bid-step grid between minPrice and maxPrice, thinned to at most 16 rungs. */
   previewAutoBidLadder: Array<Scalars['BigInt']>;
   /** Evaluate an item quote before signing; publication rechecks under a transaction lock. */
   previewItemLoanOfferCompetition: LoanOfferCompetitionPreview;
@@ -5941,7 +5969,6 @@ export type QueryGetNftBySlugAndTokenIdArgs = {
 /** Query for the lending module */
 export type QueryGetOrderCancelCalldataArgs = {
   model?: InputMaybe<OrderModel>;
-  orderId?: InputMaybe<Scalars['Int']>;
   orderIdInt64?: InputMaybe<Scalars['Int64']>;
 };
 
@@ -5957,7 +5984,6 @@ export type QueryGetOrderSaleCalldataArgs = {
 /** Query for the lending module */
 export type QueryGetOutstandingDebtArgs = {
   borrowers: Array<Scalars['Address']>;
-  currencyAddress?: InputMaybe<Scalars['Address']>;
   currencyAddresses?: InputMaybe<Array<Scalars['Address']>>;
 };
 
@@ -6091,6 +6117,11 @@ export type QueryGlobalSearchArgs = {
 /** Query for the lending module */
 export type QueryGlobalSearchV2Args = {
   searchTerm: Scalars['String'];
+};
+
+/** Query for the lending module */
+export type QueryImportShortLinkArgs = {
+  code: Scalars['String'];
 };
 
 /** Query for the lending module */
@@ -6232,9 +6263,7 @@ export type QueryListBidsArgs = {
   after?: InputMaybe<Scalars['String']>;
   auctionId?: InputMaybe<Scalars['String']>;
   auctionStatuses?: InputMaybe<Array<AuctionStatus>>;
-  bidder?: InputMaybe<Scalars['String']>;
   bidders?: InputMaybe<Array<Scalars['String']>>;
-  currencyAddress?: InputMaybe<Scalars['Address']>;
   currencyAddresses?: InputMaybe<Array<Scalars['Address']>>;
   first?: InputMaybe<Scalars['Int']>;
   onlyLatest?: Scalars['Boolean'];
@@ -6265,6 +6294,7 @@ export type QueryListCollectionHoldersArgs = {
   first?: Scalars['Int'];
   ownedAmount?: InputMaybe<RangeInput>;
   searchTerm?: InputMaybe<Scalars['String']>;
+  since?: InputMaybe<Scalars['DateTime']>;
   slug: Scalars['String'];
   sortBy?: InputMaybe<Array<CollectionHolderSortInput>>;
   traits?: InputMaybe<Array<Scalars['Int']>>;
@@ -6424,7 +6454,6 @@ export type QueryListListingsArgs = {
   after?: InputMaybe<Scalars['String']>;
   blockchains?: InputMaybe<Array<BlockchainEnum>>;
   collectionIds?: InputMaybe<Array<Scalars['Int']>>;
-  currencyAddress?: InputMaybe<Scalars['Address']>;
   currencyAddresses?: InputMaybe<Array<Scalars['Address']>>;
   editionIds?: InputMaybe<Array<Scalars['Int']>>;
   excludeSlugs?: InputMaybe<Array<Scalars['String']>>;
@@ -6531,14 +6560,11 @@ export type QueryListNftOffersAndRenegotiationsArgs = {
   after?: InputMaybe<Scalars['String']>;
   blockchains?: InputMaybe<Array<BlockchainEnum>>;
   collections?: InputMaybe<Array<Scalars['Int']>>;
-  contractAddress?: InputMaybe<Scalars['Address']>;
   contractAddresses?: InputMaybe<Array<Scalars['Address']>>;
-  currencyAddress?: InputMaybe<Scalars['Address']>;
   currencyAddresses?: InputMaybe<Array<Scalars['Address']>>;
   first?: InputMaybe<Scalars['Int']>;
   hidden?: InputMaybe<Scalars['Boolean']>;
   isAddNewTranche?: InputMaybe<Scalars['Boolean']>;
-  lenderAddress?: InputMaybe<Scalars['String']>;
   lenders?: InputMaybe<Array<Scalars['String']>>;
   loanId?: InputMaybe<Scalars['String']>;
   nfts?: InputMaybe<Array<Scalars['Int']>>;
@@ -6621,7 +6647,6 @@ export type QueryListOffersArgs = {
   blockchains?: InputMaybe<Array<BlockchainEnum>>;
   borrowerAddress?: InputMaybe<Scalars['String']>;
   collections?: InputMaybe<Array<Scalars['Int']>>;
-  contractAddress?: InputMaybe<Scalars['Address']>;
   contractAddresses?: InputMaybe<Array<Scalars['Address']>>;
   currencyAddress?: InputMaybe<Scalars['Address']>;
   editionIds?: InputMaybe<Array<Scalars['Int']>>;
@@ -6669,7 +6694,6 @@ export type QueryListOrdersV2Args = {
   marketplaceIds?: InputMaybe<Array<Scalars['String']>>;
   marketplaces?: InputMaybe<Array<MarketPlaceType>>;
   matchMode?: OrderMatchMode;
-  nft?: InputMaybe<OrderForNft>;
   nfts?: InputMaybe<Array<OrderForNft>>;
   onlyInvalid?: InputMaybe<Scalars['Boolean']>;
   orderTypes?: InputMaybe<Array<CollectionOrderType>>;
@@ -6789,7 +6813,6 @@ export type QueryListSourcesArgs = {
   currencyAddress?: InputMaybe<Scalars['Address']>;
   currencyAddresses?: InputMaybe<Array<Scalars['Address']>>;
   excludeAddresses?: InputMaybe<Array<Scalars['Address']>>;
-  excludeOwn?: InputMaybe<Scalars['Boolean']>;
   excludeSlugs?: InputMaybe<Array<Scalars['String']>>;
   first?: Scalars['Int'];
   hideEndLocked?: InputMaybe<Scalars['Boolean']>;
@@ -6802,7 +6825,6 @@ export type QueryListSourcesArgs = {
   sortBy?: InputMaybe<Array<SourceSortInput>>;
   statuses?: InputMaybe<Array<LoanStatusType>>;
   terms?: InputMaybe<TermsFilter>;
-  withdrawalQueues?: InputMaybe<Array<Scalars['Int']>>;
 };
 
 /** Query for the lending module */
@@ -7306,9 +7328,15 @@ export type SellAndRepayOrder = Event &
     startTime: Scalars['DateTime'];
     status: Scalars['String'];
     stealth: Scalars['Boolean'];
-    /** A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's net amount; null for an ask.
+     * @deprecated Bids rank on their raw net amount; read netAmount instead.
+     */
     steppedNetAmount?: Maybe<Scalars['BigInt']>;
-    /** A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's price; null for an ask.
+     * @deprecated Bids rank on their raw price; read price instead.
+     */
     steppedPrice?: Maybe<Scalars['BigInt']>;
     taker: Scalars['Address'];
     takerName?: Maybe<Scalars['String']>;
@@ -7384,9 +7412,15 @@ export type SetBidOrder = Event &
     startTime: Scalars['DateTime'];
     status: Scalars['String'];
     stealth: Scalars['Boolean'];
-    /** A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's net amount; null for an ask.
+     * @deprecated Bids rank on their raw net amount; read netAmount instead.
+     */
     steppedNetAmount?: Maybe<Scalars['BigInt']>;
-    /** A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's price; null for an ask.
+     * @deprecated Bids rank on their raw price; read price instead.
+     */
     steppedPrice?: Maybe<Scalars['BigInt']>;
     taker: Scalars['Address'];
     takerName?: Maybe<Scalars['String']>;
@@ -7612,9 +7646,15 @@ export type SingleNftOrder = Event &
     startTime: Scalars['DateTime'];
     status: Scalars['String'];
     stealth: Scalars['Boolean'];
-    /** A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's net amount; null for an ask.
+     * @deprecated Bids rank on their raw net amount; read netAmount instead.
+     */
     steppedNetAmount?: Maybe<Scalars['BigInt']>;
-    /** A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's price; null for an ask.
+     * @deprecated Bids rank on their raw price; read price instead.
+     */
     steppedPrice?: Maybe<Scalars['BigInt']>;
     taker: Scalars['Address'];
     takerName?: Maybe<Scalars['String']>;
@@ -7644,6 +7684,8 @@ export type SingleNftOrderInput = {
   expirationTime: Scalars['BigInt'];
   fees?: InputMaybe<Array<OrderFee>>;
   isAsk?: InputMaybe<Scalars['Boolean']>;
+  /** Whether the ask's OpenSea listing also pays the creator fees the collection asks without OpenSea enforcing them (`OpenSeaListingTerms.optionalCreatorFees`). Only for an ask in a bulk order that lists on OpenSea. */
+  openSeaPaysOptionalCreatorFees?: Scalars['Boolean'];
   /** The price of the ask's OpenSea listing when it differs from `price`, so the seller can receive as much on OpenSea after its higher fees. At least `price`. Only in a bulk order that lists on OpenSea. */
   openSeaPrice?: InputMaybe<Scalars['BigInt']>;
   price?: InputMaybe<Scalars['BigInt']>;
@@ -7827,12 +7869,6 @@ export type SourcesStatistics = {
   wavgNetLenderEaprBps: Scalars['BigInt'];
 };
 
-export type StatByCollection = {
-  __typename?: 'StatByCollection';
-  collection: Collection;
-  value: Scalars['BigInt'];
-};
-
 export type StealthMaskedOrder = Event &
   Node &
   Order & {
@@ -7872,9 +7908,15 @@ export type StealthMaskedOrder = Event &
     startTime: Scalars['DateTime'];
     status: Scalars['String'];
     stealth: Scalars['Boolean'];
-    /** A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's net amount; null for an ask.
+     * @deprecated Bids rank on their raw net amount; read netAmount instead.
+     */
     steppedNetAmount?: Maybe<Scalars['BigInt']>;
-    /** A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's price; null for an ask.
+     * @deprecated Bids rank on their raw price; read price instead.
+     */
     steppedPrice?: Maybe<Scalars['BigInt']>;
     taker: Scalars['Address'];
     takerName?: Maybe<Scalars['String']>;
@@ -7900,7 +7942,7 @@ export type StealthRevealedGroup = {
 
 export type Subscription = {
   __typename?: 'Subscription';
-  /** Stream new activity-feed events. Filters are optional and additive; unset or empty values mean the unfiltered stream. Most argument names match `listEvents` so clients can pass their existing query variables (`traits` and `currencyAddresses` are not supported yet). `artists`, `blockchains` and `priceUsd` keep what `listEvents` would list with them; the `priceUsd` bound is converted at the USDC rate of when the stream starts. `marketplaces` follows the marketplace shown in the activity feed: sales and orders use their stored marketplace, transfers match none, and GONDI lending and trade events match `NATIVE`. The `nfts` filter also matches collection-scoped events (collection loan offers and collection/trait bids) through the NFTs' collections; trait bids therefore match at collection granularity, not per trait. Set and trait loan offers match when their signed NFT set includes one of the NFTs. */
+  /** Stream new activity-feed events. Filters are optional and additive; unset or empty values mean the unfiltered stream. Most argument names match `listEvents` so clients can pass their existing query variables (`traits` and `currencyAddresses` are not supported yet). `artists`, `blockchains` and `priceUsd` keep what `listEvents` would list with them; the `priceUsd` bound is converted at the USDC rate of when the stream starts. `marketplaces` follows the marketplace shown in the activity feed: sales and orders use their stored marketplace, transfers match none, and GONDI lending and trade events match `NATIVE`. The `nfts` filter also matches collection-scoped events (collection loan offers and collection/trait bids) through the NFTs' collections; trait bids therefore match at collection granularity, not per trait. Set and trait loan offers match when their signed NFT set includes one of the NFTs. A `users` filter naming a wallet that is not the caller's own or confirmed linked wallet streams no loan offers, and ends at once when only loan offers were asked for. */
   activityUpdates: ActivityUpdate;
   /** Stream the changes to the OpenSea bids the bids table of `nftIds` lists (an NFT and its wrappers): their item bids, their collections' collection bids and the trait bids of their traits. At most one update a second per collection, holding every bid that changed since the last one, or `resync` when the client should reload its bids instead. Multiple-trait bids are not streamed yet. */
   bidUpdates: BidUpdates;
@@ -8225,9 +8267,15 @@ export type TraitOrder = Event &
     startTime: Scalars['DateTime'];
     status: Scalars['String'];
     stealth: Scalars['Boolean'];
-    /** A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's net amount; null for an ask.
+     * @deprecated Bids rank on their raw net amount; read netAmount instead.
+     */
     steppedNetAmount?: Maybe<Scalars['BigInt']>;
-    /** A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid. */
+    /**
+     * A bid's price; null for an ask.
+     * @deprecated Bids rank on their raw price; read price instead.
+     */
     steppedPrice?: Maybe<Scalars['BigInt']>;
     taker: Scalars['Address'];
     takerName?: Maybe<Scalars['String']>;
@@ -8472,7 +8520,6 @@ export type User = Node & {
   size256ProfilePicture?: Maybe<Scalars['String']>;
   /** @deprecated DEPRECATED */
   size512ProfilePicture?: Maybe<Scalars['String']>;
-  statistics: UserStatistics;
   twitterHandle?: Maybe<Scalars['String']>;
   updatedAt?: Maybe<Scalars['DateTime']>;
   url?: Maybe<Scalars['String']>;
@@ -8499,170 +8546,6 @@ export type UserEdge = {
 export type UserFilter = {
   onlyOrExclude: Scalars['Boolean'];
   userId: Scalars['Int'];
-};
-
-export type UserStatistics = {
-  __typename?: 'UserStatistics';
-  /**
-   * Deprecated field. Stat will be removed
-   * @deprecated Stat will be removed
-   */
-  defaultedPrincipal: Scalars['BigInt'];
-  /**
-   * Deprecated field. Use get_sources_statistics_by_collection instead.
-   * @deprecated Use get_sources_statistics_by_collection instead.
-   */
-  interestEarnedByCollection: Array<StatByCollection>;
-  /**
-   * Deprecated field. Use get_sources_statistics to get source stats.
-   * @deprecated Use get_sources_statistics to get source stats.
-   */
-  loanCount: Scalars['BigInt'];
-  /**
-   * Deprecated field. Use get_sources_statistics_by_collection instead.
-   * @deprecated Use get_sources_statistics_by_collection instead.
-   */
-  loanCountByCollection: Array<StatByCollection>;
-  /**
-   * Deprecated field. Use get_sources_statistics_by_collection instead.
-   * @deprecated Use get_sources_statistics_by_collection instead.
-   */
-  loanPrincipalByCollection: Array<StatByCollection>;
-  /**
-   * Deprecated field. Use get_loan_activities_statistics_by_month instead.
-   * @deprecated Use get_loan_activities_statistics_by_month instead.
-   */
-  originationCountAndPrincipalByMonth: Array<Array<Scalars['BigInt']>>;
-  /**
-   * Deprecated field. Use get_sources_statistics to get source stats.
-   * @deprecated Use get_sources_statistics to get source stats.
-   */
-  outstandingAccruedInterest: Scalars['BigInt'];
-  /**
-   * Deprecated field. Use get_sources_statistics to get source stats.
-   * @deprecated Use get_sources_statistics to get source stats.
-   */
-  outstandingPrincipal: Scalars['BigInt'];
-  /**
-   * Deprecated field. Use get_sources_statistics to get source stats.
-   * @deprecated Use get_sources_statistics to get source stats.
-   */
-  realizedProfits: Scalars['BigInt'];
-  /**
-   * Deprecated field. Use get_loan_activities_statistics_by_month instead.
-   * @deprecated Use get_loan_activities_statistics_by_month instead.
-   */
-  renegotiationCountAndPrincipalByMonth: Array<Array<Scalars['BigInt']>>;
-  /**
-   * Deprecated field. Use get_sources_statistics to get source stats.
-   * @deprecated Use get_sources_statistics to get source stats.
-   */
-  totalLentPrincipal: Scalars['BigInt'];
-  /**
-   * Deprecated field. Use get_sources_statistics to get source stats.
-   * @deprecated Use get_sources_statistics to get source stats.
-   */
-  totalLoanCount: Scalars['BigInt'];
-  /**
-   * Deprecated field. Use get_sources_statistics to get source stats.
-   * @deprecated Use get_sources_statistics to get source stats.
-   */
-  wavgOutstandingApr: Scalars['BigInt'];
-  /**
-   * Deprecated field. Use get_sources_statistics_by_collection instead.
-   * @deprecated Use get_sources_statistics_by_collection instead.
-   */
-  wavgOutstandingAprByCollection: Array<StatByCollection>;
-  /**
-   * Deprecated field. Use get_sources_statistics to get source stats.
-   * @deprecated Use get_sources_statistics to get source stats.
-   */
-  wavgRepaidApr: Scalars['BigInt'];
-  /**
-   * Deprecated field. Use get_sources_statistics_by_collection instead.
-   * @deprecated Use get_sources_statistics_by_collection instead.
-   */
-  wavgRepaidAprByCollection: Array<StatByCollection>;
-};
-
-export type UserStatisticsDefaultedPrincipalArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsInterestEarnedByCollectionArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsLoanCountArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsLoanCountByCollectionArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsLoanPrincipalByCollectionArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsOriginationCountAndPrincipalByMonthArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsOutstandingAccruedInterestArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsOutstandingPrincipalArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsRealizedProfitsArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsRenegotiationCountAndPrincipalByMonthArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsTotalLentPrincipalArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsTotalLoanCountArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsWavgOutstandingAprArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsWavgOutstandingAprByCollectionArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsWavgRepaidAprArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
-};
-
-export type UserStatisticsWavgRepaidAprByCollectionArgs = {
-  currencyAddress: Scalars['Address'];
-  walletsAddresses: Array<Scalars['Address']>;
 };
 
 /** The term that decided an NFT's estimated value. */
@@ -11853,6 +11736,7 @@ export type CollectionKeySpecifier = (
   | 'bannerImage'
   | 'bestOffer'
   | 'bestOffersByDuration'
+  | 'collectionBidsEnabled'
   | 'collectionUrl'
   | 'contractData'
   | 'description'
@@ -11902,6 +11786,7 @@ export type CollectionFieldPolicy = {
   bannerImage?: FieldPolicy<any> | FieldReadFunction<any>;
   bestOffer?: FieldPolicy<any> | FieldReadFunction<any>;
   bestOffersByDuration?: FieldPolicy<any> | FieldReadFunction<any>;
+  collectionBidsEnabled?: FieldPolicy<any> | FieldReadFunction<any>;
   collectionUrl?: FieldPolicy<any> | FieldReadFunction<any>;
   contractData?: FieldPolicy<any> | FieldReadFunction<any>;
   description?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -12274,9 +12159,7 @@ export type CollectionStatisticsKeySpecifier = (
   | 'totalVolume1m'
   | 'totalVolume1w'
   | 'totalVolume1y'
-  | 'totalVolume2m'
   | 'totalVolume3m'
-  | 'totalVolume4m'
   | CollectionStatisticsKeySpecifier
 )[];
 export type CollectionStatisticsFieldPolicy = {
@@ -12325,9 +12208,7 @@ export type CollectionStatisticsFieldPolicy = {
   totalVolume1m?: FieldPolicy<any> | FieldReadFunction<any>;
   totalVolume1w?: FieldPolicy<any> | FieldReadFunction<any>;
   totalVolume1y?: FieldPolicy<any> | FieldReadFunction<any>;
-  totalVolume2m?: FieldPolicy<any> | FieldReadFunction<any>;
   totalVolume3m?: FieldPolicy<any> | FieldReadFunction<any>;
-  totalVolume4m?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type CollectionValuationKeySpecifier = (
   | 'collection'
@@ -12365,10 +12246,8 @@ export type CurrencyKeySpecifier = (
   | 'currentUsdcPrice'
   | 'decimals'
   | 'id'
-  | 'rateAtTime'
   | 'rateAtTimes'
   | 'symbol'
-  | 'usdcPriceAtTime'
   | 'usdcPriceAtTimes'
   | CurrencyKeySpecifier
 )[];
@@ -12378,10 +12257,8 @@ export type CurrencyFieldPolicy = {
   currentUsdcPrice?: FieldPolicy<any> | FieldReadFunction<any>;
   decimals?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
-  rateAtTime?: FieldPolicy<any> | FieldReadFunction<any>;
   rateAtTimes?: FieldPolicy<any> | FieldReadFunction<any>;
   symbol?: FieldPolicy<any> | FieldReadFunction<any>;
-  usdcPriceAtTime?: FieldPolicy<any> | FieldReadFunction<any>;
   usdcPriceAtTimes?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type CurrencyAmountKeySpecifier = ('amount' | 'currency' | CurrencyAmountKeySpecifier)[];
@@ -12644,7 +12521,6 @@ export type EditionKeySpecifier = (
   | 'id'
   | 'image'
   | 'isFollowed'
-  | 'isWholeCollection'
   | 'name'
   | 'offersEnabled'
   | 'sampleNft'
@@ -12660,7 +12536,6 @@ export type EditionFieldPolicy = {
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   image?: FieldPolicy<any> | FieldReadFunction<any>;
   isFollowed?: FieldPolicy<any> | FieldReadFunction<any>;
-  isWholeCollection?: FieldPolicy<any> | FieldReadFunction<any>;
   name?: FieldPolicy<any> | FieldReadFunction<any>;
   offersEnabled?: FieldPolicy<any> | FieldReadFunction<any>;
   sampleNft?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -13107,6 +12982,23 @@ export type HolderEdgeKeySpecifier = ('cursor' | 'node' | HolderEdgeKeySpecifier
 export type HolderEdgeFieldPolicy = {
   cursor?: FieldPolicy<any> | FieldReadFunction<any>;
   node?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ImportShortLinkKeySpecifier = (
+  | 'destination'
+  | 'utmCampaign'
+  | 'utmContent'
+  | 'utmMedium'
+  | 'utmSource'
+  | 'walletAddress'
+  | ImportShortLinkKeySpecifier
+)[];
+export type ImportShortLinkFieldPolicy = {
+  destination?: FieldPolicy<any> | FieldReadFunction<any>;
+  utmCampaign?: FieldPolicy<any> | FieldReadFunction<any>;
+  utmContent?: FieldPolicy<any> | FieldReadFunction<any>;
+  utmMedium?: FieldPolicy<any> | FieldReadFunction<any>;
+  utmSource?: FieldPolicy<any> | FieldReadFunction<any>;
+  walletAddress?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type ImportableGalleryKeySpecifier = (
   | 'description'
@@ -14573,6 +14465,7 @@ export type MutationKeySpecifier = (
   | 'publishOrderForTrait'
   | 'publishSellAndRepayOrder'
   | 'recordGalleryVisit'
+  | 'recordImportShortLinkOpen'
   | 'recordItemVisit'
   | 'refreshNftMetadata'
   | 'registerPushSubscription'
@@ -14661,6 +14554,7 @@ export type MutationFieldPolicy = {
   publishOrderForTrait?: FieldPolicy<any> | FieldReadFunction<any>;
   publishSellAndRepayOrder?: FieldPolicy<any> | FieldReadFunction<any>;
   recordGalleryVisit?: FieldPolicy<any> | FieldReadFunction<any>;
+  recordImportShortLinkOpen?: FieldPolicy<any> | FieldReadFunction<any>;
   recordItemVisit?: FieldPolicy<any> | FieldReadFunction<any>;
   refreshNftMetadata?: FieldPolicy<any> | FieldReadFunction<any>;
   registerPushSubscription?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -14967,7 +14861,6 @@ export type NftStatisticsKeySpecifier = (
   | 'highestBid'
   | 'lastSale'
   | 'loansTotalVolume'
-  | 'numberOfOffers'
   | 'numberOfOffersForCurrencies'
   | 'topTraitFloorPrice'
   | NftStatisticsKeySpecifier
@@ -14976,7 +14869,6 @@ export type NftStatisticsFieldPolicy = {
   highestBid?: FieldPolicy<any> | FieldReadFunction<any>;
   lastSale?: FieldPolicy<any> | FieldReadFunction<any>;
   loansTotalVolume?: FieldPolicy<any> | FieldReadFunction<any>;
-  numberOfOffers?: FieldPolicy<any> | FieldReadFunction<any>;
   numberOfOffersForCurrencies?: FieldPolicy<any> | FieldReadFunction<any>;
   topTraitFloorPrice?: FieldPolicy<any> | FieldReadFunction<any>;
 };
@@ -15287,6 +15179,7 @@ export type OpenSeaListingTermsKeySpecifier = (
   | 'creatorFees'
   | 'listingCurrency'
   | 'marketplaceFeeBps'
+  | 'optionalCreatorFees'
   | OpenSeaListingTermsKeySpecifier
 )[];
 export type OpenSeaListingTermsFieldPolicy = {
@@ -15294,6 +15187,7 @@ export type OpenSeaListingTermsFieldPolicy = {
   creatorFees?: FieldPolicy<any> | FieldReadFunction<any>;
   listingCurrency?: FieldPolicy<any> | FieldReadFunction<any>;
   marketplaceFeeBps?: FieldPolicy<any> | FieldReadFunction<any>;
+  optionalCreatorFees?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type OrderKeySpecifier = (
   | 'cancelsOffChain'
@@ -16000,6 +15894,7 @@ export type QueryKeySpecifier = (
   | 'getWalletTradingSummary'
   | 'globalSearch'
   | 'globalSearchV2'
+  | 'importShortLink'
   | 'importableGalleries'
   | 'isUsernameAvailable'
   | 'itemBrowseList'
@@ -16139,6 +16034,7 @@ export type QueryFieldPolicy = {
   getWalletTradingSummary?: FieldPolicy<any> | FieldReadFunction<any>;
   globalSearch?: FieldPolicy<any> | FieldReadFunction<any>;
   globalSearchV2?: FieldPolicy<any> | FieldReadFunction<any>;
+  importShortLink?: FieldPolicy<any> | FieldReadFunction<any>;
   importableGalleries?: FieldPolicy<any> | FieldReadFunction<any>;
   isUsernameAvailable?: FieldPolicy<any> | FieldReadFunction<any>;
   itemBrowseList?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -17300,15 +17196,6 @@ export type SourcesStatisticsFieldPolicy = {
   wavgNetAprBps?: FieldPolicy<any> | FieldReadFunction<any>;
   wavgNetLenderEaprBps?: FieldPolicy<any> | FieldReadFunction<any>;
 };
-export type StatByCollectionKeySpecifier = (
-  | 'collection'
-  | 'value'
-  | StatByCollectionKeySpecifier
-)[];
-export type StatByCollectionFieldPolicy = {
-  collection?: FieldPolicy<any> | FieldReadFunction<any>;
-  value?: FieldPolicy<any> | FieldReadFunction<any>;
-};
 export type StealthMaskedOrderKeySpecifier = (
   | 'artist'
   | 'cancelsOffChain'
@@ -17993,7 +17880,6 @@ export type UserKeySpecifier = (
   | 'size128ProfilePicture'
   | 'size256ProfilePicture'
   | 'size512ProfilePicture'
-  | 'statistics'
   | 'twitterHandle'
   | 'updatedAt'
   | 'url'
@@ -18025,7 +17911,6 @@ export type UserFieldPolicy = {
   size128ProfilePicture?: FieldPolicy<any> | FieldReadFunction<any>;
   size256ProfilePicture?: FieldPolicy<any> | FieldReadFunction<any>;
   size512ProfilePicture?: FieldPolicy<any> | FieldReadFunction<any>;
-  statistics?: FieldPolicy<any> | FieldReadFunction<any>;
   twitterHandle?: FieldPolicy<any> | FieldReadFunction<any>;
   updatedAt?: FieldPolicy<any> | FieldReadFunction<any>;
   url?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -18050,43 +17935,6 @@ export type UserEdgeKeySpecifier = ('cursor' | 'node' | UserEdgeKeySpecifier)[];
 export type UserEdgeFieldPolicy = {
   cursor?: FieldPolicy<any> | FieldReadFunction<any>;
   node?: FieldPolicy<any> | FieldReadFunction<any>;
-};
-export type UserStatisticsKeySpecifier = (
-  | 'defaultedPrincipal'
-  | 'interestEarnedByCollection'
-  | 'loanCount'
-  | 'loanCountByCollection'
-  | 'loanPrincipalByCollection'
-  | 'originationCountAndPrincipalByMonth'
-  | 'outstandingAccruedInterest'
-  | 'outstandingPrincipal'
-  | 'realizedProfits'
-  | 'renegotiationCountAndPrincipalByMonth'
-  | 'totalLentPrincipal'
-  | 'totalLoanCount'
-  | 'wavgOutstandingApr'
-  | 'wavgOutstandingAprByCollection'
-  | 'wavgRepaidApr'
-  | 'wavgRepaidAprByCollection'
-  | UserStatisticsKeySpecifier
-)[];
-export type UserStatisticsFieldPolicy = {
-  defaultedPrincipal?: FieldPolicy<any> | FieldReadFunction<any>;
-  interestEarnedByCollection?: FieldPolicy<any> | FieldReadFunction<any>;
-  loanCount?: FieldPolicy<any> | FieldReadFunction<any>;
-  loanCountByCollection?: FieldPolicy<any> | FieldReadFunction<any>;
-  loanPrincipalByCollection?: FieldPolicy<any> | FieldReadFunction<any>;
-  originationCountAndPrincipalByMonth?: FieldPolicy<any> | FieldReadFunction<any>;
-  outstandingAccruedInterest?: FieldPolicy<any> | FieldReadFunction<any>;
-  outstandingPrincipal?: FieldPolicy<any> | FieldReadFunction<any>;
-  realizedProfits?: FieldPolicy<any> | FieldReadFunction<any>;
-  renegotiationCountAndPrincipalByMonth?: FieldPolicy<any> | FieldReadFunction<any>;
-  totalLentPrincipal?: FieldPolicy<any> | FieldReadFunction<any>;
-  totalLoanCount?: FieldPolicy<any> | FieldReadFunction<any>;
-  wavgOutstandingApr?: FieldPolicy<any> | FieldReadFunction<any>;
-  wavgOutstandingAprByCollection?: FieldPolicy<any> | FieldReadFunction<any>;
-  wavgRepaidApr?: FieldPolicy<any> | FieldReadFunction<any>;
-  wavgRepaidAprByCollection?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type WalletActivityDayKeySpecifier = (
   | 'borrows'
@@ -19019,6 +18867,13 @@ export type StrictTypedTypePolicies = {
   HolderEdge?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | HolderEdgeKeySpecifier | (() => undefined | HolderEdgeKeySpecifier);
     fields?: HolderEdgeFieldPolicy;
+  };
+  ImportShortLink?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | ImportShortLinkKeySpecifier
+      | (() => undefined | ImportShortLinkKeySpecifier);
+    fields?: ImportShortLinkFieldPolicy;
   };
   ImportableGallery?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
@@ -20064,13 +19919,6 @@ export type StrictTypedTypePolicies = {
       | (() => undefined | SourcesStatisticsKeySpecifier);
     fields?: SourcesStatisticsFieldPolicy;
   };
-  StatByCollection?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
-    keyFields?:
-      | false
-      | StatByCollectionKeySpecifier
-      | (() => undefined | StatByCollectionKeySpecifier);
-    fields?: StatByCollectionFieldPolicy;
-  };
   StealthMaskedOrder?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
       | false
@@ -20251,10 +20099,6 @@ export type StrictTypedTypePolicies = {
   UserEdge?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | UserEdgeKeySpecifier | (() => undefined | UserEdgeKeySpecifier);
     fields?: UserEdgeFieldPolicy;
-  };
-  UserStatistics?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
-    keyFields?: false | UserStatisticsKeySpecifier | (() => undefined | UserStatisticsKeySpecifier);
-    fields?: UserStatisticsFieldPolicy;
   };
   WalletActivityDay?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:

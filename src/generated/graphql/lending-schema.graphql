@@ -1179,14 +1179,15 @@ type BuyNowPayLaterOrder implements Event & Node & Order {
   stealth: Boolean!
 
   """
-  A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid.
+  A bid's net amount; null for an ask.
   """
   steppedNetAmount: BigInt
+    @deprecated(reason: "Bids rank on their raw net amount; read netAmount instead.")
 
   """
-  A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid.
+  A bid's price; null for an ask.
   """
-  steppedPrice: BigInt
+  steppedPrice: BigInt @deprecated(reason: "Bids rank on their raw price; read price instead.")
   taker: Address!
   takerName: String
   takerProfilePictureUrl: String
@@ -1248,6 +1249,11 @@ type Collection implements Node {
   The best-offer policy's pick for each duration on offer, shortest first.
   """
   bestOffersByDuration(currencyAddress: Address!, viewerAddress: Address = null): [BestOffer!]!
+
+  """
+  Whether a collection bid can be published on the collection. False when its actions are disabled, and for a collection spanning a whole contract Gondi indexes only part of, where the bid would reach tokens it does not list. Trait, set and single-NFT bids do not depend on it.
+  """
+  collectionBidsEnabled: Boolean!
   collectionUrl: String
   contractData: ContractData!
   description: String
@@ -1363,6 +1369,11 @@ input CollectionFollowSortInput {
 
 enum CollectionHolderSortField {
   OWNED_AMOUNT
+
+  """
+  ETH the holder bought plus sold in the collection since the list's since, the same sum as Holder.acquired plus Holder.sold; holders with equal volume follow by owned amount.
+  """
+  VOLUME
 }
 
 input CollectionHolderSortInput {
@@ -1529,14 +1540,15 @@ type CollectionOrder implements Event & Node & Order {
   stealth: Boolean!
 
   """
-  A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid.
+  A bid's net amount; null for an ask.
   """
   steppedNetAmount: BigInt
+    @deprecated(reason: "Bids rank on their raw net amount; read netAmount instead.")
 
   """
-  A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid.
+  A bid's price; null for an ask.
   """
-  steppedPrice: BigInt
+  steppedPrice: BigInt @deprecated(reason: "Bids rank on their raw price; read price instead.")
   taker: Address!
   takerName: String
   takerProfilePictureUrl: String
@@ -1727,9 +1739,7 @@ type CollectionStatistics {
   totalVolume1m: Float
   totalVolume1w: Float
   totalVolume1y: Float @deprecated(reason: "Field deprecated")
-  totalVolume2m: Float @deprecated(reason: "Field deprecated")
   totalVolume3m: Float @deprecated(reason: "Field deprecated")
-  totalVolume4m: Float @deprecated(reason: "Field deprecated")
 }
 
 """
@@ -1800,11 +1810,8 @@ type Currency implements Node {
   currentUsdcPrice: Float
   decimals: Int!
   id: String!
-  rateAtTime(timestamp: DateTime!): Float @deprecated(reason: "Use rate_at_times instead.")
   rateAtTimes(timestamps: [DateTime!]!): [Float]!
   symbol: String!
-  usdcPriceAtTime(timestamp: DateTime!): Float
-    @deprecated(reason: "Use usdc_price_at_times instead.")
   usdcPriceAtTimes(timestamps: [DateTime!]!): [Float]!
 }
 
@@ -2083,12 +2090,6 @@ type Edition implements Node {
   Whether any wallet of the authenticated user's account follows this edition. False when anonymous.
   """
   isFollowed: Boolean!
-
-  """
-  Deprecated
-  """
-  isWholeCollection: Boolean!
-    @deprecated(reason: "This field is deprecated and will be removed in the future")
   name: String!
   offersEnabled: Boolean!
   sampleNft: NFT
@@ -2242,6 +2243,7 @@ input ForWalletsInput {
   borrowersWallets: [Address!] = null
   buyOfferMakersWallets: [Address!] = null
   lendersWallets: [Address!] = null
+  liveBuyOfferMakersWallets: [Address!] = null
   loanOfferLendersWallets: [Address!] = null
   ownersWallets: [Address!] = null
 }
@@ -2604,6 +2606,26 @@ type HolderEdge {
 }
 
 """
+What a short import link opens: a page of a wallet, its import page or its profile's items, with the tags that attribute the visit to the message that carried the link.
+"""
+type ImportShortLink {
+  destination: ImportShortLinkDestination!
+  utmCampaign: String!
+  utmContent: String!
+  utmMedium: String!
+  utmSource: String!
+  walletAddress: Address!
+}
+
+"""
+The page of the wallet a short import link opens: IMPORT, its import page; PROFILE_ITEMS, its profile on the items tab.
+"""
+enum ImportShortLinkDestination {
+  IMPORT
+  PROFILE_ITEMS
+}
+
+"""
 A gallery curated on another site, as a new gallery here can take it: the works GONDI indexes, in the source's order. Nothing is saved.
 """
 type ImportableGallery {
@@ -2753,7 +2775,6 @@ enum LendingMarketPeriod {
   DAYS_7
   DAYS_30
   HOURS_24
-  TODAY @deprecated(reason: "Use HOURS_24, a rolling 24-hour window.")
 }
 
 type LendingMarketPeriodStatistics {
@@ -2763,11 +2784,11 @@ type LendingMarketPeriodStatistics {
   accruedDeltaPct: Float
 
   """
-  Current lender interest accrual in micro-USD per second for Today only; null for 24H/7D/30D or unavailable conversion.
+  Always null: it served the TODAY period, which is gone.
   """
   accruedRateUsdPerSecond: BigInt
     @deprecated(
-      reason: "Only serves the deprecated TODAY period; HOURS_24, DAYS_7 and DAYS_30 refresh with the poll."
+      reason: "Always null since the TODAY period was removed; HOURS_24, DAYS_7 and DAYS_30 refresh with the poll."
     )
 
   """
@@ -2816,7 +2837,7 @@ type LendingMarketPeriodStatistics {
   originatedUsd: BigInt
 
   """
-  Rolling 24 hours, 7 days, or 30 days; TODAY (deprecated) is the elapsed UTC day.
+  Rolling 24 hours, 7 days, or 30 days.
   """
   period: LendingMarketPeriod!
 
@@ -2868,7 +2889,7 @@ type LendingMarketPulse {
   paidInterest30dUsd: BigInt
 
   """
-  Rolling 24H/7D/30D and deprecated Today activity at the same snapshot time.
+  Rolling 24H/7D/30D activity at the same snapshot time.
   """
   periods: [LendingMarketPeriodStatistics!]!
 
@@ -3825,14 +3846,15 @@ type MultipleTraitOrder implements Event & Node & Order {
   stealth: Boolean!
 
   """
-  A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid.
+  A bid's net amount; null for an ask.
   """
   steppedNetAmount: BigInt
+    @deprecated(reason: "Bids rank on their raw net amount; read netAmount instead.")
 
   """
-  A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid.
+  A bid's price; null for an ask.
   """
-  steppedPrice: BigInt
+  steppedPrice: BigInt @deprecated(reason: "Bids rank on their raw price; read price instead.")
   taker: Address!
   takerName: String
   takerProfilePictureUrl: String
@@ -4018,10 +4040,7 @@ type Mutation {
   """
   Hides a trade bid. Listings can no longer be hidden: cancelling them on-chain is the only supported way to take one down, so an ask is rejected.
   """
-  hideOrder(
-    orderId: Int = null @deprecated(reason: "Use orderIdInt64 instead.")
-    orderIdInt64: Int64 = null
-  ): Order!
+  hideOrder(orderIdInt64: Int64 = null): Order!
 
   """
   Hides a loan renegotiation offer.
@@ -4089,6 +4108,11 @@ type Mutation {
   Count one open of a published gallery. Opens by the gallery's own account and of drafts are not counted; returns whether it counted.
   """
   recordGalleryVisit(galleryId: Int!, turnstileToken: String!): Boolean!
+
+  """
+  Count an open of a short import link (gondi.xyz/i/<code>), reported by the page it lands on once it has rendered in a browser, so a link preview's fetch is never counted. A reload within a minute counts once; returns whether this open counted.
+  """
+  recordImportShortLinkOpen(code: String!): Boolean!
   recordItemVisit(itemId: String!, itemType: ItemVisitType!, turnstileToken: String!): Boolean!
 
   """
@@ -4205,10 +4229,7 @@ type Mutation {
   """
   Unhides a trade bid. Listings can no longer be hidden, so an ask is rejected: one hidden before that change stays hidden and is cancelled on-chain rather than brought back.
   """
-  showOrder(
-    orderId: Int = null @deprecated(reason: "Use orderIdInt64 instead.")
-    orderIdInt64: Int64 = null
-  ): Order!
+  showOrder(orderIdInt64: Int64 = null): Order!
 
   """
   Unhides a loan renegotiation offer.
@@ -4690,12 +4711,6 @@ type NftStatistics {
   highestBid(currencyAddresses: [Address!] = null): Order
   lastSale: Sale
   loansTotalVolume(currencyAddress: Address!): BigInt!
-
-  """
-  Deprecated field. Use number_of_offers_for_currencies instead.
-  """
-  numberOfOffers(currencyAddress: Address!): Float!
-    @deprecated(reason: "Use number_of_offers_for_currencies instead.")
   numberOfOffersForCurrencies(currencyAddresses: [Address!]!): Int!
   topTraitFloorPrice: CurrencyAmount @deprecated(reason: "Trait floor price is not available")
 }
@@ -4850,6 +4865,7 @@ enum NotificationEvent {
   BUY_OFFER
   COLLECTION_OFFER_FILLED
   LIQUIDITY_REWARD
+  LISTING_IMPORT
   LOAN_DEFAULTED
   LOAN_EXTENDED
   LOAN_OFFER
@@ -5136,6 +5152,7 @@ type OpenSeaListingTerms {
   creatorFees: [PlatformFee!]!
   listingCurrency: Address!
   marketplaceFeeBps: BigInt!
+  optionalCreatorFees: [PlatformFee!]!
 }
 
 """
@@ -5193,14 +5210,15 @@ interface Order implements Event & Node {
   stealth: Boolean!
 
   """
-  A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid.
+  A bid's net amount; null for an ask.
   """
   steppedNetAmount: BigInt
+    @deprecated(reason: "Bids rank on their raw net amount; read netAmount instead.")
 
   """
-  A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid.
+  A bid's price; null for an ask.
   """
-  steppedPrice: BigInt
+  steppedPrice: BigInt @deprecated(reason: "Bids rank on their raw price; read price instead.")
   taker: Address!
   takerName: String
   takerProfilePictureUrl: String
@@ -6104,11 +6122,7 @@ type Query {
   getMarketOverview(timeframe: MarketOverviewTimeframe!): MarketOverview!
   getNftByContractAddressAndTokenId(contractAddress: Address!, tokenId: BigInt!): NFT
   getNftBySlugAndTokenId(slug: String!, tokenId: BigInt!): NFT
-  getOrderCancelCalldata(
-    model: OrderModel = null
-    orderId: Int = null @deprecated(reason: "Use orderIdInt64 instead.")
-    orderIdInt64: Int64 = null
-  ): Hex!
+  getOrderCancelCalldata(model: OrderModel = null, orderIdInt64: Int64 = null): Hex!
   getOrderSaleCalldata(
     model: OrderModel = null
     nftId: Int = null
@@ -6116,15 +6130,7 @@ type Query {
     orderIdInt64: Int64 = null
     taker: Address = null
   ): Hex!
-  getOutstandingDebt(
-    borrowers: [Address!]!
-
-    """
-    Deprecated field. Use currency_addresses instead.
-    """
-    currencyAddress: Address = null @deprecated(reason: "Use currency_addresses instead.")
-    currencyAddresses: [Address!] = null
-  ): BigInt!
+  getOutstandingDebt(borrowers: [Address!]!, currencyAddresses: [Address!] = null): BigInt!
   getOutstandingLoanStatistics: OutstandingLoanStatistics!
   getPointsFromReferrals: Int!
 
@@ -6240,6 +6246,11 @@ type Query {
   getWalletTradingSummary(addresses: [Address!]!, fromTimestamp: Int = null): WalletTradingSummary!
   globalSearch(searchTerm: String!): [GlobalSearchResult!]!
   globalSearchV2(searchTerm: String!): GlobalSearchV2Results!
+
+  """
+  The wallet and tags behind the code of a short import link (gondi.xyz/i/<code>); null for a code nobody was sent.
+  """
+  importShortLink(code: String!): ImportShortLink
 
   """
   The galleries behind a link to a gallery.so profile or gallery, each ready to open as a new gallery: its name, description and the works GONDI indexes, in the source's order, with the source's sections as chapters. Nothing is saved. At most 20 galleries of 200 works.
@@ -6414,17 +6425,7 @@ type Query {
     after: String
     auctionId: String = null
     auctionStatuses: [AuctionStatus!] = null
-
-    """
-    Deprecated field: use bidders instead.
-    """
-    bidder: String = null @deprecated(reason: "Use bidders instead.")
     bidders: [String!] = null
-
-    """
-    Deprecated field: use currency_addresses instead.
-    """
-    currencyAddress: Address = null @deprecated(reason: "Use currency_addresses instead.")
     currencyAddresses: [Address!] = null
     first: Int = null
     onlyLatest: Boolean! = false
@@ -6478,6 +6479,11 @@ type Query {
     first: Int! = 20
     ownedAmount: RangeInput = null
     searchTerm: String = null
+
+    """
+    Start of the window the VOLUME sort sums sales over, at most 365 days ago, defaulting to the last 90 days like Holder.acquired and Holder.sold.
+    """
+    since: DateTime = null
     slug: String!
     sortBy: [CollectionHolderSortInput!] = null
     traits: [Int!] = null
@@ -6640,7 +6646,7 @@ type Query {
   ): EditionNFTConnection!
 
   """
-  List all activities. Includes loan activities, loan offers, loan renegotiations, trade orders, nft transfers, and ERC-721 mints whose NFT is indexed when eventTypes asks for MINT, which leaving eventTypes out does not; activityUpdates does not stream mints. priceUsd bounds are USD amounts converted with current rates; events without a priced amount (transfers, mints, loan listings, executed trades) are excluded while a price filter is set.
+  List all activities. Includes loan activities, loan offers, loan renegotiations, trade orders, nft transfers, and ERC-721 mints whose NFT is indexed when eventTypes asks for MINT, which leaving eventTypes out does not; activityUpdates does not stream mints. priceUsd bounds are USD amounts converted with current rates; events without a priced amount (transfers, mints, loan listings, executed trades) are excluded while a price filter is set. A `users` filter naming a wallet that is not the caller's own or confirmed linked wallet lists no loan offers.
   """
   listEvents(
     after: String
@@ -6679,11 +6685,6 @@ type Query {
     after: String
     blockchains: [BlockchainEnum!] = null
     collectionIds: [Int!] = null
-
-    """
-    Deprecated field: use currency_addresses instead.
-    """
-    currencyAddress: Address = null @deprecated(reason: "Use currency_addresses instead.")
     currencyAddresses: [Address!] = null
     editionIds: [Int!] = null
     excludeSlugs: [String!] = null
@@ -6818,16 +6819,6 @@ type Query {
     statuses: [LoanStatusType!] = null
     terms: TermsFilter = null
     traits: [Int!] = null
-
-    """
-    A renegotiation request is a flag to mark that the borrower would like that someone renegotiate the loan.
-    """
-    withRenegRequestOnly: Boolean! = false @deprecated(reason: "Use request_statuses instead.")
-
-    """
-    A top up request is a flag to mark that the borrower would like someone to top up the loan.
-    """
-    withTopUpRequestOnly: Boolean! = false @deprecated(reason: "Use request_statuses instead.")
   ): MultiSourceLoanConnection!
   listNftDelegations(
     after: String
@@ -6861,17 +6852,7 @@ type Query {
     """
     Offer only filter.
     """
-    contractAddress: Address = null @deprecated(reason: "Use contract_addresses instead.")
-
-    """
-    Offer only filter.
-    """
     contractAddresses: [Address!] = null
-
-    """
-    Deprecated field: use currency_addresses instead.
-    """
-    currencyAddress: Address = null @deprecated(reason: "Use currency_addresses instead.")
     currencyAddresses: [Address!] = null
     first: Int = null
     hidden: Boolean = null
@@ -6880,11 +6861,6 @@ type Query {
     Renegotiation only filter.
     """
     isAddNewTranche: Boolean = null
-
-    """
-    Deprecated field: use lenders instead.
-    """
-    lenderAddress: String = null @deprecated(reason: "Use lenders instead.")
     lenders: [String!] = null
 
     """
@@ -7018,11 +6994,6 @@ type Query {
     """
     borrowerAddress: String = null
     collections: [Int!] = null
-
-    """
-    Deprecated field: use contractAddresses instead.
-    """
-    contractAddress: Address = null @deprecated(reason: "Use contractAddresses instead.")
     contractAddresses: [Address!] = null
     currencyAddress: Address = null
     editionIds: [Int!] = null
@@ -7072,11 +7043,6 @@ type Query {
     ANY needs side BID and collectionIds or traitIds (from one collection); orderTypes narrows the bid types.
     """
     matchMode: OrderMatchMode! = ALL
-
-    """
-    Deprecated field: use nfts instead.
-    """
-    nft: OrderForNft = null @deprecated(reason: "Use nfts instead.")
     nfts: [OrderForNft!] = null
     onlyInvalid: Boolean = null
 
@@ -7088,7 +7054,7 @@ type Query {
     sortBy: [OrderSortInput!] = null
 
     """
-    Orders of any status when omitted, except orders filtered by collectionIds without onlyInvalid, which default to [ACTIVE].
+    Orders of any status when omitted, except orders filtered by collectionIds without onlyInvalid, which default to [ACTIVE]. A request without ids, marketplaceIds, maker, nfts, collectionIds, traitIds, editionIds or exclusiveListings is refused unless it lists [ACTIVE] NATIVE asks.
     """
     statuses: [OrderStatusType!] = null
     stealth: Boolean = null
@@ -7221,11 +7187,6 @@ type Query {
     currencyAddress: Address = null @deprecated(reason: "Use currency_addresses instead.")
     currencyAddresses: [Address!] = null
     excludeAddresses: [Address!] = null
-
-    """
-    Deprecated field: use exclude_addresses instead. Only considered if include_lost is False | None.
-    """
-    excludeOwn: Boolean = null @deprecated(reason: "Use exclude_addresses instead.")
     excludeSlugs: [String!] = null
     first: Int! = 10
     hideEndLocked: Boolean = null
@@ -7250,11 +7211,6 @@ type Query {
     sortBy: [SourceSortInput!] = null
     statuses: [LoanStatusType!] = null
     terms: TermsFilter = null
-
-    """
-    Deprecated
-    """
-    withdrawalQueues: [Int!] = null @deprecated(reason: "Deprecated")
   ): SourceLostSourceConnection!
   listUsers(after: String, first: Int! = 10, walletAddresses: [Address!]!): UserConnection!
 
@@ -7316,7 +7272,7 @@ type Query {
   notificationPreferences: [NotificationPreference!]!
 
   """
-  The rung prices an auto-bid rule with this range would sign, lowest first: the collection's bid-step grid between minPrice and maxPrice, thinned to at most 16 rungs.
+  The rung prices an auto-bid rule with this range would sign, lowest first: the currency's bid-step grid between minPrice and maxPrice, thinned to at most 16 rungs.
   """
   previewAutoBidLadder(
     collectionId: Int!
@@ -7845,14 +7801,15 @@ type SellAndRepayOrder implements Event & Node & Order {
   stealth: Boolean!
 
   """
-  A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid.
+  A bid's net amount; null for an ask.
   """
   steppedNetAmount: BigInt
+    @deprecated(reason: "Bids rank on their raw net amount; read netAmount instead.")
 
   """
-  A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid.
+  A bid's price; null for an ask.
   """
-  steppedPrice: BigInt
+  steppedPrice: BigInt @deprecated(reason: "Bids rank on their raw price; read price instead.")
   taker: Address!
   takerName: String
   takerProfilePictureUrl: String
@@ -7938,14 +7895,15 @@ type SetBidOrder implements Event & Node & Order {
   stealth: Boolean!
 
   """
-  A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid.
+  A bid's net amount; null for an ask.
   """
   steppedNetAmount: BigInt
+    @deprecated(reason: "Bids rank on their raw net amount; read netAmount instead.")
 
   """
-  A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid.
+  A bid's price; null for an ask.
   """
-  steppedPrice: BigInt
+  steppedPrice: BigInt @deprecated(reason: "Bids rank on their raw price; read price instead.")
   taker: Address!
   takerName: String
   takerProfilePictureUrl: String
@@ -8162,14 +8120,15 @@ type SingleNFTOrder implements Event & Node & Order {
   stealth: Boolean!
 
   """
-  A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid.
+  A bid's net amount; null for an ask.
   """
   steppedNetAmount: BigInt
+    @deprecated(reason: "Bids rank on their raw net amount; read netAmount instead.")
 
   """
-  A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid.
+  A bid's price; null for an ask.
   """
-  steppedPrice: BigInt
+  steppedPrice: BigInt @deprecated(reason: "Bids rank on their raw price; read price instead.")
   taker: Address!
   takerName: String
   takerProfilePictureUrl: String
@@ -8199,6 +8158,11 @@ input SingleNFTOrderInput {
   expirationTime: BigInt!
   fees: [OrderFee!] = null
   isAsk: Boolean = null
+
+  """
+  Whether the ask's OpenSea listing also pays the creator fees the collection asks without OpenSea enforcing them (`OpenSeaListingTerms.optionalCreatorFees`). Only for an ask in a bulk order that lists on OpenSea.
+  """
+  openSeaPaysOptionalCreatorFees: Boolean! = false
 
   """
   The price of the ask's OpenSea listing when it differs from `price`, so the seller can receive as much on OpenSea after its higher fees. At least `price`. Only in a bulk order that lists on OpenSea.
@@ -8386,11 +8350,6 @@ type SourcesStatistics {
   wavgNetLenderEaprBps: BigInt!
 }
 
-type StatByCollection {
-  collection: Collection!
-  value: BigInt!
-}
-
 type StealthMaskedOrder implements Event & Node & Order {
   artist: Artist
 
@@ -8432,14 +8391,15 @@ type StealthMaskedOrder implements Event & Node & Order {
   stealth: Boolean!
 
   """
-  A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid.
+  A bid's net amount; null for an ask.
   """
   steppedNetAmount: BigInt
+    @deprecated(reason: "Bids rank on their raw net amount; read netAmount instead.")
 
   """
-  A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid.
+  A bid's price; null for an ask.
   """
-  steppedPrice: BigInt
+  steppedPrice: BigInt @deprecated(reason: "Bids rank on their raw price; read price instead.")
   taker: Address!
   takerName: String
   takerProfilePictureUrl: String
@@ -8455,7 +8415,7 @@ type StealthRevealedGroup {
 
 type Subscription {
   """
-  Stream new activity-feed events. Filters are optional and additive; unset or empty values mean the unfiltered stream. Most argument names match `listEvents` so clients can pass their existing query variables (`traits` and `currencyAddresses` are not supported yet). `artists`, `blockchains` and `priceUsd` keep what `listEvents` would list with them; the `priceUsd` bound is converted at the USDC rate of when the stream starts. `marketplaces` follows the marketplace shown in the activity feed: sales and orders use their stored marketplace, transfers match none, and GONDI lending and trade events match `NATIVE`. The `nfts` filter also matches collection-scoped events (collection loan offers and collection/trait bids) through the NFTs' collections; trait bids therefore match at collection granularity, not per trait. Set and trait loan offers match when their signed NFT set includes one of the NFTs.
+  Stream new activity-feed events. Filters are optional and additive; unset or empty values mean the unfiltered stream. Most argument names match `listEvents` so clients can pass their existing query variables (`traits` and `currencyAddresses` are not supported yet). `artists`, `blockchains` and `priceUsd` keep what `listEvents` would list with them; the `priceUsd` bound is converted at the USDC rate of when the stream starts. `marketplaces` follows the marketplace shown in the activity feed: sales and orders use their stored marketplace, transfers match none, and GONDI lending and trade events match `NATIVE`. The `nfts` filter also matches collection-scoped events (collection loan offers and collection/trait bids) through the NFTs' collections; trait bids therefore match at collection granularity, not per trait. Set and trait loan offers match when their signed NFT set includes one of the NFTs. A `users` filter naming a wallet that is not the caller's own or confirmed linked wallet streams no loan offers, and ends at once when only loan offers were asked for.
   """
   activityUpdates(
     artists: [Int!] = null
@@ -8790,14 +8750,15 @@ type TraitOrder implements Event & Node & Order {
   stealth: Boolean!
 
   """
-  A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid.
+  A bid's net amount; null for an ask.
   """
   steppedNetAmount: BigInt
+    @deprecated(reason: "Bids rank on their raw net amount; read netAmount instead.")
 
   """
-  A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid.
+  A bid's price; null for an ask.
   """
-  steppedPrice: BigInt
+  steppedPrice: BigInt @deprecated(reason: "Bids rank on their raw price; read price instead.")
   taker: Address!
   takerName: String
   takerProfilePictureUrl: String
@@ -9040,7 +9001,6 @@ type User implements Node {
   size128ProfilePicture: String @deprecated(reason: "DEPRECATED")
   size256ProfilePicture: String @deprecated(reason: "DEPRECATED")
   size512ProfilePicture: String @deprecated(reason: "DEPRECATED")
-  statistics: UserStatistics!
   twitterHandle: String
   updatedAt: DateTime
   url: String
@@ -9065,118 +9025,6 @@ type UserEdge {
 input UserFilter {
   onlyOrExclude: Boolean!
   userId: Int!
-}
-
-type UserStatistics {
-  """
-  Deprecated field. Stat will be removed
-  """
-  defaultedPrincipal(currencyAddress: Address!, walletsAddresses: [Address!]!): BigInt!
-    @deprecated(reason: "Stat will be removed")
-
-  """
-  Deprecated field. Use get_sources_statistics_by_collection instead.
-  """
-  interestEarnedByCollection(
-    currencyAddress: Address!
-    walletsAddresses: [Address!]!
-  ): [StatByCollection!]! @deprecated(reason: "Use get_sources_statistics_by_collection instead.")
-
-  """
-  Deprecated field. Use get_sources_statistics to get source stats.
-  """
-  loanCount(currencyAddress: Address!, walletsAddresses: [Address!]!): BigInt!
-    @deprecated(reason: "Use get_sources_statistics to get source stats.")
-
-  """
-  Deprecated field. Use get_sources_statistics_by_collection instead.
-  """
-  loanCountByCollection(
-    currencyAddress: Address!
-    walletsAddresses: [Address!]!
-  ): [StatByCollection!]! @deprecated(reason: "Use get_sources_statistics_by_collection instead.")
-
-  """
-  Deprecated field. Use get_sources_statistics_by_collection instead.
-  """
-  loanPrincipalByCollection(
-    currencyAddress: Address!
-    walletsAddresses: [Address!]!
-  ): [StatByCollection!]! @deprecated(reason: "Use get_sources_statistics_by_collection instead.")
-
-  """
-  Deprecated field. Use get_loan_activities_statistics_by_month instead.
-  """
-  originationCountAndPrincipalByMonth(
-    currencyAddress: Address!
-    walletsAddresses: [Address!]!
-  ): [[BigInt!]!]! @deprecated(reason: "Use get_loan_activities_statistics_by_month instead.")
-
-  """
-  Deprecated field. Use get_sources_statistics to get source stats.
-  """
-  outstandingAccruedInterest(currencyAddress: Address!, walletsAddresses: [Address!]!): BigInt!
-    @deprecated(reason: "Use get_sources_statistics to get source stats.")
-
-  """
-  Deprecated field. Use get_sources_statistics to get source stats.
-  """
-  outstandingPrincipal(currencyAddress: Address!, walletsAddresses: [Address!]!): BigInt!
-    @deprecated(reason: "Use get_sources_statistics to get source stats.")
-
-  """
-  Deprecated field. Use get_sources_statistics to get source stats.
-  """
-  realizedProfits(currencyAddress: Address!, walletsAddresses: [Address!]!): BigInt!
-    @deprecated(reason: "Use get_sources_statistics to get source stats.")
-
-  """
-  Deprecated field. Use get_loan_activities_statistics_by_month instead.
-  """
-  renegotiationCountAndPrincipalByMonth(
-    currencyAddress: Address!
-    walletsAddresses: [Address!]!
-  ): [[BigInt!]!]! @deprecated(reason: "Use get_loan_activities_statistics_by_month instead.")
-
-  """
-  Deprecated field. Use get_sources_statistics to get source stats.
-  """
-  totalLentPrincipal(currencyAddress: Address!, walletsAddresses: [Address!]!): BigInt!
-    @deprecated(reason: "Use get_sources_statistics to get source stats.")
-
-  """
-  Deprecated field. Use get_sources_statistics to get source stats.
-  """
-  totalLoanCount(currencyAddress: Address!, walletsAddresses: [Address!]!): BigInt!
-    @deprecated(reason: "Use get_sources_statistics to get source stats.")
-
-  """
-  Deprecated field. Use get_sources_statistics to get source stats.
-  """
-  wavgOutstandingApr(currencyAddress: Address!, walletsAddresses: [Address!]!): BigInt!
-    @deprecated(reason: "Use get_sources_statistics to get source stats.")
-
-  """
-  Deprecated field. Use get_sources_statistics_by_collection instead.
-  """
-  wavgOutstandingAprByCollection(
-    currencyAddress: Address!
-    walletsAddresses: [Address!]!
-  ): [StatByCollection!]! @deprecated(reason: "Use get_sources_statistics_by_collection instead.")
-
-  """
-  Deprecated field. Use get_sources_statistics to get source stats.
-  """
-  wavgRepaidApr(currencyAddress: Address!, walletsAddresses: [Address!]!): BigInt!
-    @deprecated(reason: "Use get_sources_statistics to get source stats.")
-
-  """
-  Deprecated field. Use get_sources_statistics_by_collection instead.
-  """
-  wavgRepaidAprByCollection(
-    currencyAddress: Address!
-    walletsAddresses: [Address!]!
-  ): [StatByCollection!]! @deprecated(reason: "Use get_sources_statistics_by_collection instead.")
 }
 
 """

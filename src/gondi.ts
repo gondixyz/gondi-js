@@ -622,7 +622,9 @@ export class Gondi {
    * saying why OpenSea did not take it, with a `failureReason` when the caller can act on it:
    * `relistOrdersOnOpenSea` signs a failed listing again. An order's `openSeaPrice`, at least its
    * `price`, prices its OpenSea listing on its own, so the seller can receive there what they do
-   * on GONDI after OpenSea's higher fees.
+   * on GONDI after OpenSea's higher fees. An ask's `openSeaPaysOptionalCreatorFees` makes its
+   * OpenSea listing also pay the creator fees the collection asks without OpenSea enforcing them
+   * (the API's `OpenSeaListingTerms.optionalCreatorFees`), out of what the seller receives there.
    *
    * A single public WETH bid on one ERC-721 item on Ethereum bids on OpenSea too, at its
    * `openSeaPrice` on OpenSea's 0.01 WETH steps. The wallet then signs twice: the batch, and the
