@@ -1,0 +1,16 @@
+query listBidsWithLoan($nftId: Int!) {
+  result: listBidsWithLoan(nftId: $nftId) {
+    id
+    status
+    price
+    netAmount
+    fees
+    currencyAddress
+    expiration
+    maker
+    taker
+    downPayment
+    loanDuration
+    fillServed
+  }
+}

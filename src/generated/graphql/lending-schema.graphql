@@ -1042,6 +1042,118 @@ type BidUpdates {
   resync: Boolean!
 }
 
+"""
+The two transactions that accept a bid with loan, in order: `validateCalldata` to `seaportAddress`, then the purchase bundler's `buy` with `emitCalldata` at `purchaseBundlerAddress`.
+"""
+type BidWithLoanFill {
+  emitCalldata: Hex!
+  purchaseBundlerAddress: Address!
+  seaportAddress: Address!
+  validateCalldata: Hex!
+}
+
+"""
+A bid on one NFT that a loan pays for when its owner accepts: the bidder brings `downPayment` and borrows the rest of the price.
+"""
+type BidWithLoanOrder implements Event & Node & Order {
+  """
+  Always true: `cancelTradeOrders` cancels a bid with loan without a transaction, whatever its age.
+  """
+  cancelsOffChain: Boolean!
+  createdDate: DateTime!
+  currency: Currency!
+  currencyAddress: Address!
+
+  """
+  What the bidder pays from their wallet when the bid is filled.
+  """
+  downPayment: BigInt!
+
+  """
+  Always empty. A bid with loan's signed execution leaves the backend only through `getBidWithLoanFill`, for the owner accepting it.
+  """
+  emitCalldata: Hex!
+  evmOrder(integerStrings: Boolean! = false): JSON
+  executions: Int!
+  expiration: DateTime!
+  feeMetadata: OrderFeeMetadata
+  fees: BigInt!
+
+  """
+  Whether the owner has already fetched the signed execution. Once true, cancelling the bid no longer stops them: revoke the purchase bundler's allowance as well.
+  """
+  fillServed: Boolean!
+  hidden: Boolean!
+  id: String!
+  isAsk: Boolean!
+  isPrivate: Boolean!
+
+  """
+  How long the loan lasts, in seconds.
+  """
+  loanDuration: BigInt!
+  maker: Address!
+  makerName: String
+  makerProfilePictureUrl: String
+  marketPlace: String!
+  marketPlaceAddress: Address!
+  maxExecutions: Int!
+  netAmount: BigInt!
+  nft: NFT!
+  nftId: Int!
+  nonce: BigInt!
+  orderType: String!
+  originalId: Hash!
+  platformFees(operation: PlatformFeeOperationType!): [PlatformFee!]!
+  price: BigInt!
+  signature: Signature!
+  startTime: DateTime!
+  status: String!
+  stealth: Boolean!
+
+  """
+  A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid.
+  """
+  steppedNetAmount: BigInt
+
+  """
+  A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid.
+  """
+  steppedPrice: BigInt
+  taker: Address!
+  takerName: String
+  takerProfilePictureUrl: String
+  timestamp: DateTime!
+  updatedDate: DateTime!
+}
+
+input BidWithLoanOrderInput {
+  amounts: [BigInt!]!
+  contractAddress: Address!
+  currencyAddress: Address!
+  emitSignature: Signature = null
+
+  """
+  When the bid and the borrower's signed loan execution expire, at most the server's configured lifetime ahead (seven days by default).
+  """
+  expirationTime: BigInt!
+  loanDuration: BigInt!
+  offerIds: [String!]!
+
+  """
+  What the NFT's owner is asked to list it for, fees and royalties included, as in a listing.
+  """
+  price: BigInt!
+
+  """
+  When the bid starts, which the ask it dictates is built with. Send the same value in both calls: it is part of what the borrower signs. At most a few minutes old.
+  """
+  startTime: BigInt!
+  tokenId: BigInt!
+}
+
+union BidWithLoanOrderSignatureRequest = BidWithLoanOrder | SignatureRequest
+
 scalar BigInt
 
 type BigIntCurrencyAmount {
@@ -4056,6 +4168,11 @@ type Mutation {
   placeSaleAuctionBid(bidInput: PlaceSaleAuctionBidInput!): SaleAuctionBidResultSignatureRequest!
 
   """
+  Publishes a bid on one NFT that a loan pays for when its owner accepts. Returns a SignatureRequest for `emitSignature` first: sign its `typedData`, then call again with the same input and the signature to receive the BidWithLoanOrder.
+  """
+  publishBidWithLoanOrder(orderInput: BidWithLoanOrderInput!): BidWithLoanOrderSignatureRequest!
+
+  """
   Creates multiple NFT trade orders with a single signature. First call (no signature in bulk_input) returns a SignatureRequest. Sign the typedData and call again with signature set. Returns BulkNFTOrdersResult on success.
   """
   publishBulkOrdersForNfts(bulkInput: BulkNFTOrdersInput!): BulkNFTOrdersResultSignatureRequest!
@@ -6045,6 +6162,11 @@ type Query {
   getArtistBySlug(slug: String!): Artist
 
   """
+  The two transactions that accept a bid with loan, for the owner of the NFT it is addressed to.
+  """
+  getBidWithLoanFill(orderId: Int64!): BidWithLoanFill!
+
+  """
   Get the borrowing power for a list of borrowers.Borrowing power is the sum of the best offer per NFT the borrower has.The best offer is the offer with the highest net principal.Returns the normalized sum in ETH equivalent (float).
   """
   getBorrowingPower(borrowers: [Address!]!): Float!
@@ -6431,6 +6553,11 @@ type Query {
     onlyLatest: Boolean! = false
     sortBy: [BidSortInput!] = null
   ): BidConnection!
+
+  """
+  The bids with loan on an NFT that concern the viewer: the ones they made, and the ones addressed to them that they can accept. Nobody else sees a bid with loan, and `listOrdersV2` never returns one. At most 50, newest first.
+  """
+  listBidsWithLoan(nftId: Int!): [BidWithLoanOrder!]!
 
   """
   The borrowers' open loans on Blur's Blend, from the Blend backfill. At most 20 borrowers.

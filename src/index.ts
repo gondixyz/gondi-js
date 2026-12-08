@@ -27,5 +27,6 @@ export type * as Types from '@/model';
 export type { LoanDelegation } from '@/utils/delegation';
 export { FULFILLED, REJECTED } from '@/utils/promises';
 
+export type { BidWithLoanAcceptance, BidWithLoanInput } from '@/utils/bidWithLoan';
 export type { BuyWithLoanInput, BuyWithLoanQuote } from '@/utils/buyWithLoan';
 export type { LoanOfferPublicationInput } from '@/generated/graphql';

@@ -4,9 +4,77 @@
 
 The SDK can now wrap a naked CryptoPunk into the legacy Wrapped CryptoPunks contract and unwrap it back, one transaction per step. Existing calls keep working.
 
+A bid with loan is an offer to buy one NFT that a loan pays for when its owner accepts: the bidder signs the loan in advance and only pays the down payment. This release adds the calls to place one, list the ones on an NFT, and accept one. Existing calls keep working.
+
+Bids with loan cover a single ERC-721 on Ethereum, priced in WETH, backed by signed loan offers. They need a GONDI API that serves the `publishBidWithLoanOrder` mutation and the `listBidsWithLoan` and `getBidWithLoanFill` queries. Against an API that does not serve them yet, these calls alone fail with a GraphQL validation error; every other call is unaffected.
+
 ## Table of Contents
 
+- [Place a bid with loan](#place-a-bid-with-loan)
+- [List the bids with loan on an NFT](#list-the-bids-with-loan-on-an-nft)
+- [Accept a bid with loan](#accept-a-bid-with-loan)
 - [Wrap and unwrap Wrapped CryptoPunks](#wrap-and-unwrap-wrapped-cryptopunks)
+
+## Place a bid with loan
+
+**Description:**
+
+- NEW: `gondi.makeBidWithLoan(bid)` asks the API for the loan execution to sign, checks it, signs it and publishes the bid. The bidder must have approved the purchase bundler for the down payment in WETH and the loan contract for the collection; nothing is spent until the owner accepts.
+- NEW: before signing, the call checks that the execution buys the bid's NFT at the bid's price, in WETH, through Seaport, at amounts that stay fixed until the bid expires, pulls at most `maxDownPayment` from the bidder, and matches the loan terms rebuilt locally from `offers`, `amounts` and `loanDuration`. It rejects without prompting the wallet when any of these differs.
+- NEW: the `BidWithLoanInput` type is exported.
+
+**Migration Steps:**
+
+- None. To place a bid:
+
+```typescript
+const bid = await gondi.makeBidWithLoan({
+  contractAddress,
+  tokenId,
+  price,
+  maxDownPayment,
+  loanDuration,
+  offers,
+  amounts,
+  expirationTime,
+});
+```
+
+## List the bids with loan on an NFT
+
+**Description:**
+
+- NEW: `gondi.listBidsWithLoan(nftId)` returns the bids with loan on an NFT that concern the connected account: the ones it placed, and the ones it can accept as the NFT's owner. Other accounts get an empty list.
+
+**Migration Steps:**
+
+- None.
+
+## Accept a bid with loan
+
+**Description:**
+
+- NEW: `gondi.prepareBidWithLoanAcceptance({ orderId, nft, minProceeds })` fetches the two transactions that accept a bid, and rejects unless they list `nft` from the connected account, at fixed amounts, for at least `minProceeds` and fill that same listing.
+- NEW: `gondi.validateBidWithLoanAsk` and `gondi.fillBidWithLoan` only take the value `prepareBidWithLoanAcceptance` returned, so an unchecked API answer cannot be sent.
+- NEW: `gondi.validateBidWithLoanAsk(acceptance)` sends the first transaction, which validates the listing on Seaport. The owner must have approved Seaport for the NFT.
+- NEW: `gondi.fillBidWithLoan(acceptance)` sends the second one, which starts the loan and settles the sale. Send it once the first is mined.
+- NEW: the `BidWithLoanAcceptance` type is exported.
+
+**Reason:**
+
+The listing the bidder signed against carries no signature, so the owner validates it on-chain before the sale can settle. Between the two transactions the listing can be filled by anyone at the bid's price; cancel it on Seaport if the second transaction is not sent.
+
+**Migration Steps:**
+
+- None. To accept a bid:
+
+```typescript
+const acceptance = await gondi.prepareBidWithLoanAcceptance({ orderId, nft, minProceeds });
+const validation = await gondi.validateBidWithLoanAsk(acceptance);
+await validation.waitTxInBlock();
+const fill = await gondi.fillBidWithLoan(acceptance);
+await fill.waitTxInBlock();
+```
 
 ## Wrap and unwrap Wrapped CryptoPunks
 

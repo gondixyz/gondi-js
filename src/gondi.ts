@@ -65,6 +65,14 @@ import {
 import * as model from '@/model';
 import { NftStandard } from '@/model';
 import {
+  BidWithLoanAcceptance,
+  bidWithLoanAcceptance,
+  BidWithLoanInput,
+  fillBidWithLoan,
+  makeBidWithLoan,
+  validateBidWithLoanAsk,
+} from '@/utils/bidWithLoan';
+import {
   isEmptyCalldata,
   minedTransaction,
   waitForSucceededReceipt,
@@ -768,6 +776,42 @@ export class Gondi {
       },
     });
     return { ...response, ...sellAndRepayOrderInput };
+  }
+
+  /**
+   * Publishes a bid on one NFT that a loan pays for when its owner accepts it. The bidder signs
+   * the loan execution up front and only brings `maxDownPayment` at most; the wallet must have
+   * approved that amount of WETH to the purchase bundler and the collection to the loan contract.
+   * Ethereum, WETH and signed loan offers only.
+   */
+  async makeBidWithLoan(bid: BidWithLoanInput) {
+    return makeBidWithLoan(this, bid);
+  }
+
+  /** The bids with loan on an NFT that the wallet made or can accept; nobody else sees one. */
+  async listBidsWithLoan(nftId: number) {
+    return this.apiClient.listBidsWithLoan(nftId);
+  }
+
+  /**
+   * Fetches and checks the two transactions that accept a bid with loan, for the NFT's owner:
+   * send `validateBidWithLoanAsk`, wait for it, then `fillBidWithLoan`. Between the two the
+   * validated listing can be filled by anyone at the same price.
+   */
+  async prepareBidWithLoanAcceptance(
+    acceptance: Parameters<typeof bidWithLoanAcceptance>[1],
+  ): Promise<BidWithLoanAcceptance> {
+    return bidWithLoanAcceptance(this, acceptance);
+  }
+
+  /** First acceptance transaction: validates the listing the bid dictated, with no signature. */
+  async validateBidWithLoanAsk(acceptance: BidWithLoanAcceptance) {
+    return validateBidWithLoanAsk(this, acceptance);
+  }
+
+  /** Second acceptance transaction: emits the bidder's loan, which buys the validated listing. */
+  async fillBidWithLoan(acceptance: BidWithLoanAcceptance) {
+    return fillBidWithLoan(this, acceptance);
   }
 
   async buyNowPayLater({

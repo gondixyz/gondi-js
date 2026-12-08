@@ -883,6 +883,99 @@ export type BidUpdates = {
   resync: Scalars['Boolean'];
 };
 
+/** The two transactions that accept a bid with loan, in order: `validateCalldata` to `seaportAddress`, then the purchase bundler's `buy` with `emitCalldata` at `purchaseBundlerAddress`. */
+export type BidWithLoanFill = {
+  __typename?: 'BidWithLoanFill';
+  emitCalldata: Scalars['Hex'];
+  purchaseBundlerAddress: Scalars['Address'];
+  seaportAddress: Scalars['Address'];
+  validateCalldata: Scalars['Hex'];
+};
+
+/** A bid on one NFT that a loan pays for when its owner accepts: the bidder brings `downPayment` and borrows the rest of the price. */
+export type BidWithLoanOrder = Event &
+  Node &
+  Order & {
+    __typename?: 'BidWithLoanOrder';
+    /** Always true: `cancelTradeOrders` cancels a bid with loan without a transaction, whatever its age. */
+    cancelsOffChain: Scalars['Boolean'];
+    createdDate: Scalars['DateTime'];
+    currency: Currency;
+    currencyAddress: Scalars['Address'];
+    /** What the bidder pays from their wallet when the bid is filled. */
+    downPayment: Scalars['BigInt'];
+    /** Always empty. A bid with loan's signed execution leaves the backend only through `getBidWithLoanFill`, for the owner accepting it. */
+    emitCalldata: Scalars['Hex'];
+    evmOrder?: Maybe<Scalars['JSON']>;
+    executions: Scalars['Int'];
+    expiration: Scalars['DateTime'];
+    feeMetadata?: Maybe<OrderFeeMetadata>;
+    fees: Scalars['BigInt'];
+    /** Whether the owner has already fetched the signed execution. Once true, cancelling the bid no longer stops them: revoke the purchase bundler's allowance as well. */
+    fillServed: Scalars['Boolean'];
+    hidden: Scalars['Boolean'];
+    id: Scalars['String'];
+    isAsk: Scalars['Boolean'];
+    isPrivate: Scalars['Boolean'];
+    /** How long the loan lasts, in seconds. */
+    loanDuration: Scalars['BigInt'];
+    maker: Scalars['Address'];
+    makerName?: Maybe<Scalars['String']>;
+    makerProfilePictureUrl?: Maybe<Scalars['String']>;
+    marketPlace: Scalars['String'];
+    marketPlaceAddress: Scalars['Address'];
+    maxExecutions: Scalars['Int'];
+    netAmount: Scalars['BigInt'];
+    nft: Nft;
+    nftId: Scalars['Int'];
+    nonce: Scalars['BigInt'];
+    orderType: Scalars['String'];
+    originalId: Scalars['Hash'];
+    platformFees: Array<PlatformFee>;
+    price: Scalars['BigInt'];
+    signature: Scalars['Signature'];
+    startTime: Scalars['DateTime'];
+    status: Scalars['String'];
+    stealth: Scalars['Boolean'];
+    /** A bid's net amount floored to its bid step, what a bid listing sorted by NET_AMOUNT ranks on; null for an ask or an unstepped bid. */
+    steppedNetAmount?: Maybe<Scalars['BigInt']>;
+    /** A bid's price floored to its bid step, what a bid listing sorted by PRICE ranks on; null for an ask or an unstepped bid. */
+    steppedPrice?: Maybe<Scalars['BigInt']>;
+    taker: Scalars['Address'];
+    takerName?: Maybe<Scalars['String']>;
+    takerProfilePictureUrl?: Maybe<Scalars['String']>;
+    timestamp: Scalars['DateTime'];
+    updatedDate: Scalars['DateTime'];
+  };
+
+/** A bid on one NFT that a loan pays for when its owner accepts: the bidder brings `downPayment` and borrows the rest of the price. */
+export type BidWithLoanOrderEvmOrderArgs = {
+  integerStrings?: Scalars['Boolean'];
+};
+
+/** A bid on one NFT that a loan pays for when its owner accepts: the bidder brings `downPayment` and borrows the rest of the price. */
+export type BidWithLoanOrderPlatformFeesArgs = {
+  operation: PlatformFeeOperationType;
+};
+
+export type BidWithLoanOrderInput = {
+  amounts: Array<Scalars['BigInt']>;
+  contractAddress: Scalars['Address'];
+  currencyAddress: Scalars['Address'];
+  emitSignature?: InputMaybe<Scalars['Signature']>;
+  /** When the bid and the borrower's signed loan execution expire, at most the server's configured lifetime ahead (seven days by default). */
+  expirationTime: Scalars['BigInt'];
+  loanDuration: Scalars['BigInt'];
+  offerIds: Array<Scalars['String']>;
+  /** What the NFT's owner is asked to list it for, fees and royalties included, as in a listing. */
+  price: Scalars['BigInt'];
+  /** When the bid starts, which the ask it dictates is built with. Send the same value in both calls: it is part of what the borrower signs. At most a few minutes old. */
+  startTime: Scalars['BigInt'];
+  tokenId: Scalars['BigInt'];
+};
+
+export type BidWithLoanOrderSignatureRequest = BidWithLoanOrder | SignatureRequest;
+
 export type BigIntCurrencyAmount = {
   __typename?: 'BigIntCurrencyAmount';
   amount: Scalars['BigInt'];
@@ -3676,6 +3769,8 @@ export type Mutation = {
   markNotificationsAsRead?: Maybe<Scalars['Void']>;
   /** Bids the viewer's silent maximum on a sale auction. Called without a signature it returns a SignatureRequest: sign its typedData and call again with the signature and the typedData's startTime set. The result carries the auction as it stands and the ledger rows the bid added. */
   placeSaleAuctionBid: SaleAuctionBidResultSignatureRequest;
+  /** Publishes a bid on one NFT that a loan pays for when its owner accepts. Returns a SignatureRequest for `emitSignature` first: sign its `typedData`, then call again with the same input and the signature to receive the BidWithLoanOrder. */
+  publishBidWithLoanOrder: BidWithLoanOrderSignatureRequest;
   /** Creates multiple NFT trade orders with a single signature. First call (no signature in bulk_input) returns a SignatureRequest. Sign the typedData and call again with signature set. Returns BulkNFTOrdersResult on success. */
   publishBulkOrdersForNfts: BulkNftOrdersResultSignatureRequest;
   /** Creates a buy now pay later order. Buy now pay later orders are orders which use a loan offer principal to buy and NFT and start a loan making the borrower the creator of the order. This method could return a SignatureRequest in __typename in which case you have to use this method again with the same input but you have to sign the 'typedData' response attribute and store it in the 'key' response attribute. You will have to do this process two times since multiple signatures are required. You should receive an BuyNowPayLaterOrder if everything went well. Refer to gondi-js examples for more details Platform fees are calculated automatically.on how to sign it and pay the order. */
@@ -3927,6 +4022,10 @@ export type MutationMarkNotificationsAsReadArgs = {
 
 export type MutationPlaceSaleAuctionBidArgs = {
   bidInput: PlaceSaleAuctionBidInput;
+};
+
+export type MutationPublishBidWithLoanOrderArgs = {
+  orderInput: BidWithLoanOrderInput;
 };
 
 export type MutationPublishBulkOrdersForNftsArgs = {
@@ -5607,6 +5706,8 @@ export type Query = {
   getArtist?: Maybe<Artist>;
   /** Get an artist by slug. */
   getArtistBySlug?: Maybe<Artist>;
+  /** The two transactions that accept a bid with loan, for the owner of the NFT it is addressed to. */
+  getBidWithLoanFill: BidWithLoanFill;
   /** Get the borrowing power for a list of borrowers.Borrowing power is the sum of the best offer per NFT the borrower has.The best offer is the offer with the highest net principal.Returns the normalized sum in ETH equivalent (float). */
   getBorrowingPower: Scalars['Float'];
   getCancelAllNftOrdersCalldata: Array<CancelAllOrdersCalldata>;
@@ -5705,6 +5806,8 @@ export type Query = {
   /** The viewer's auto-bid rules, across their linked wallets, newest first. */
   listAutoBidRules: AutoBidRuleConnection;
   listBids: BidConnection;
+  /** The bids with loan on an NFT that concern the viewer: the ones they made, and the ones addressed to them that they can accept. Nobody else sees a bid with loan, and `listOrdersV2` never returns one. At most 50, newest first. */
+  listBidsWithLoan: Array<BidWithLoanOrder>;
   /** The borrowers' open loans on Blur's Blend, from the Blend backfill. At most 20 borrowers. */
   listBlendLiens: Array<BlendLien>;
   /** List collections for feed. */
@@ -5858,6 +5961,11 @@ export type QueryGetArtistArgs = {
 /** Query for the lending module */
 export type QueryGetArtistBySlugArgs = {
   slug: Scalars['String'];
+};
+
+/** Query for the lending module */
+export type QueryGetBidWithLoanFillArgs = {
+  orderId: Scalars['Int64'];
 };
 
 /** Query for the lending module */
@@ -6268,6 +6376,11 @@ export type QueryListBidsArgs = {
   first?: InputMaybe<Scalars['Int']>;
   onlyLatest?: Scalars['Boolean'];
   sortBy?: InputMaybe<Array<BidSortInput>>;
+};
+
+/** Query for the lending module */
+export type QueryListBidsWithLoanArgs = {
+  nftId: Scalars['Int'];
 };
 
 /** Query for the lending module */
@@ -8748,6 +8861,24 @@ export type CurrencyAmountInfoFragment = {
 
 export type CurrencyInfoFragment = { __typename?: 'Currency'; address: Address; decimals: number };
 
+type MarketOrderInfo_BidWithLoanOrder_Fragment = {
+  __typename: 'BidWithLoanOrder';
+  id: string;
+  price: bigint;
+  steppedPrice?: bigint | null;
+  currencyAddress: Address;
+  maker: Address;
+  isAsk: boolean;
+  status: string;
+  startTime: Date;
+  expiration: Date;
+  executions: number;
+  maxExecutions: number;
+  cancelsOffChain: boolean;
+  marketPlace: string;
+  marketPlaceAddress: Address;
+};
+
 type MarketOrderInfo_BuyNowPayLaterOrder_Fragment = {
   __typename: 'BuyNowPayLaterOrder';
   id: string;
@@ -8895,6 +9026,7 @@ type MarketOrderInfo_TraitOrder_Fragment = {
 };
 
 export type MarketOrderInfoFragment =
+  | MarketOrderInfo_BidWithLoanOrder_Fragment
   | MarketOrderInfo_BuyNowPayLaterOrder_Fragment
   | MarketOrderInfo_CollectionOrder_Fragment
   | MarketOrderInfo_MultipleTraitOrder_Fragment
@@ -9121,6 +9253,7 @@ export type CancelTradeOrdersMutation = {
   cancelTradeOrders: {
     __typename?: 'CancelTradeOrdersResult';
     cancelledOrders: Array<
+      | { __typename?: 'BidWithLoanOrder'; id: string }
       | { __typename?: 'BuyNowPayLaterOrder'; id: string }
       | { __typename?: 'CollectionOrder'; id: string }
       | { __typename?: 'MultipleTraitOrder'; id: string }
@@ -9145,6 +9278,7 @@ export type HideOrderMutationVariables = Exact<{
 export type HideOrderMutation = {
   __typename?: 'Mutation';
   hideOrder:
+    | { __typename?: 'BidWithLoanOrder'; id: string }
     | { __typename?: 'BuyNowPayLaterOrder'; id: string }
     | { __typename?: 'CollectionOrder'; id: string }
     | { __typename?: 'MultipleTraitOrder'; id: string }
@@ -9153,6 +9287,39 @@ export type HideOrderMutation = {
     | { __typename?: 'SingleNFTOrder'; id: string }
     | { __typename?: 'StealthMaskedOrder'; id: string }
     | { __typename?: 'TraitOrder'; id: string };
+};
+
+export type PublishBidWithLoanOrderMutationVariables = Exact<{
+  orderInput: BidWithLoanOrderInput;
+}>;
+
+export type PublishBidWithLoanOrderMutation = {
+  __typename?: 'Mutation';
+  result:
+    | {
+        __typename?: 'BidWithLoanOrder';
+        id: string;
+        status: string;
+        price: bigint;
+        netAmount: bigint;
+        fees: bigint;
+        currencyAddress: Address;
+        expiration: Date;
+        taker: Address;
+        downPayment: bigint;
+        loanDuration: bigint;
+      }
+    | {
+        __typename?: 'SignatureRequest';
+        key: string;
+        typedData: {
+          __typename?: 'TypedData';
+          types: object;
+          primaryType: string;
+          domain: object;
+          message: object;
+        };
+      };
 };
 
 export type PublishBulkOrdersMutationVariables = Exact<{
@@ -9441,6 +9608,7 @@ export type ShowOrderMutationVariables = Exact<{
 export type ShowOrderMutation = {
   __typename?: 'Mutation';
   showOrder:
+    | { __typename?: 'BidWithLoanOrder'; id: string }
     | { __typename?: 'BuyNowPayLaterOrder'; id: string }
     | { __typename?: 'CollectionOrder'; id: string }
     | { __typename?: 'MultipleTraitOrder'; id: string }
@@ -9673,6 +9841,23 @@ export type CollectionMarketQuery = {
         currency: { __typename?: 'Currency'; address: Address };
       } | null;
       highestApplicableBid?:
+        | {
+            __typename: 'BidWithLoanOrder';
+            id: string;
+            price: bigint;
+            steppedPrice?: bigint | null;
+            currencyAddress: Address;
+            maker: Address;
+            isAsk: boolean;
+            status: string;
+            startTime: Date;
+            expiration: Date;
+            executions: number;
+            maxExecutions: number;
+            cancelsOffChain: boolean;
+            marketPlace: string;
+            marketPlaceAddress: Address;
+          }
         | {
             __typename: 'BuyNowPayLaterOrder';
             id: string;
@@ -10025,6 +10210,11 @@ export type OwnedNftsQuery = {
             __typename?: 'Sale';
             order?:
               | {
+                  __typename?: 'BidWithLoanOrder';
+                  price: bigint;
+                  currency: { __typename?: 'Currency'; address: Address; decimals: number };
+                }
+              | {
                   __typename?: 'BuyNowPayLaterOrder';
                   price: bigint;
                   currency: { __typename?: 'Currency'; address: Address; decimals: number };
@@ -10286,6 +10476,20 @@ export type BuyWithLoanListingQuery = {
       __typename?: 'OrderEdge';
       node:
         | {
+            __typename: 'BidWithLoanOrder';
+            id: string;
+            price: bigint;
+            currencyAddress: Address;
+            expiration: Date;
+            status: string;
+            isAsk: boolean;
+            maker: Address;
+            taker: Address;
+            marketPlace: string;
+            marketPlaceAddress: Address;
+            platformFees: Array<{ __typename?: 'PlatformFee'; bps: bigint; beneficiary: Address }>;
+          }
+        | {
             __typename: 'BuyNowPayLaterOrder';
             id: string;
             price: bigint;
@@ -10437,6 +10641,21 @@ export type BuyWithLoanListingQuery = {
   };
 };
 
+export type GetBidWithLoanFillQueryVariables = Exact<{
+  orderId: Scalars['Int64'];
+}>;
+
+export type GetBidWithLoanFillQuery = {
+  __typename?: 'Query';
+  result: {
+    __typename?: 'BidWithLoanFill';
+    seaportAddress: Address;
+    validateCalldata: Hex;
+    purchaseBundlerAddress: Address;
+    emitCalldata: Hex;
+  };
+};
+
 export type GetCancelOrdersCalldataQueryVariables = Exact<{
   maker: Scalars['Address'];
   orderIds: Array<Scalars['Int64']> | Scalars['Int64'];
@@ -10458,6 +10677,29 @@ export type GetSaleCalldataQueryVariables = Exact<{
 }>;
 
 export type GetSaleCalldataQuery = { __typename?: 'Query'; saleCalldata: Hex };
+
+export type ListBidsWithLoanQueryVariables = Exact<{
+  nftId: Scalars['Int'];
+}>;
+
+export type ListBidsWithLoanQuery = {
+  __typename?: 'Query';
+  result: Array<{
+    __typename?: 'BidWithLoanOrder';
+    id: string;
+    status: string;
+    price: bigint;
+    netAmount: bigint;
+    fees: bigint;
+    currencyAddress: Address;
+    expiration: Date;
+    maker: Address;
+    taker: Address;
+    downPayment: bigint;
+    loanDuration: bigint;
+    fillServed: boolean;
+  }>;
+};
 
 export type ListOpenSeaListingResultsQueryVariables = Exact<{
   orderIds: Array<Scalars['Int64']> | Scalars['Int64'];
@@ -10500,6 +10742,23 @@ export type ListOrdersQuery = {
     edges: Array<{
       __typename?: 'OrderEdge';
       node:
+        | {
+            __typename: 'BidWithLoanOrder';
+            id: string;
+            price: bigint;
+            steppedPrice?: bigint | null;
+            currencyAddress: Address;
+            maker: Address;
+            isAsk: boolean;
+            status: string;
+            startTime: Date;
+            expiration: Date;
+            executions: number;
+            maxExecutions: number;
+            cancelsOffChain: boolean;
+            marketPlace: string;
+            marketPlaceAddress: Address;
+          }
         | {
             __typename: 'BuyNowPayLaterOrder';
             id: string;
@@ -11559,6 +11818,108 @@ export type BidUpdatesKeySpecifier = ('bids' | 'resync' | BidUpdatesKeySpecifier
 export type BidUpdatesFieldPolicy = {
   bids?: FieldPolicy<any> | FieldReadFunction<any>;
   resync?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type BidWithLoanFillKeySpecifier = (
+  | 'emitCalldata'
+  | 'purchaseBundlerAddress'
+  | 'seaportAddress'
+  | 'validateCalldata'
+  | BidWithLoanFillKeySpecifier
+)[];
+export type BidWithLoanFillFieldPolicy = {
+  emitCalldata?: FieldPolicy<any> | FieldReadFunction<any>;
+  purchaseBundlerAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  seaportAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  validateCalldata?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type BidWithLoanOrderKeySpecifier = (
+  | 'cancelsOffChain'
+  | 'createdDate'
+  | 'currency'
+  | 'currencyAddress'
+  | 'downPayment'
+  | 'emitCalldata'
+  | 'evmOrder'
+  | 'executions'
+  | 'expiration'
+  | 'feeMetadata'
+  | 'fees'
+  | 'fillServed'
+  | 'hidden'
+  | 'id'
+  | 'isAsk'
+  | 'isPrivate'
+  | 'loanDuration'
+  | 'maker'
+  | 'makerName'
+  | 'makerProfilePictureUrl'
+  | 'marketPlace'
+  | 'marketPlaceAddress'
+  | 'maxExecutions'
+  | 'netAmount'
+  | 'nft'
+  | 'nftId'
+  | 'nonce'
+  | 'orderType'
+  | 'originalId'
+  | 'platformFees'
+  | 'price'
+  | 'signature'
+  | 'startTime'
+  | 'status'
+  | 'stealth'
+  | 'steppedNetAmount'
+  | 'steppedPrice'
+  | 'taker'
+  | 'takerName'
+  | 'takerProfilePictureUrl'
+  | 'timestamp'
+  | 'updatedDate'
+  | BidWithLoanOrderKeySpecifier
+)[];
+export type BidWithLoanOrderFieldPolicy = {
+  cancelsOffChain?: FieldPolicy<any> | FieldReadFunction<any>;
+  createdDate?: FieldPolicy<any> | FieldReadFunction<any>;
+  currency?: FieldPolicy<any> | FieldReadFunction<any>;
+  currencyAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  downPayment?: FieldPolicy<any> | FieldReadFunction<any>;
+  emitCalldata?: FieldPolicy<any> | FieldReadFunction<any>;
+  evmOrder?: FieldPolicy<any> | FieldReadFunction<any>;
+  executions?: FieldPolicy<any> | FieldReadFunction<any>;
+  expiration?: FieldPolicy<any> | FieldReadFunction<any>;
+  feeMetadata?: FieldPolicy<any> | FieldReadFunction<any>;
+  fees?: FieldPolicy<any> | FieldReadFunction<any>;
+  fillServed?: FieldPolicy<any> | FieldReadFunction<any>;
+  hidden?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  isAsk?: FieldPolicy<any> | FieldReadFunction<any>;
+  isPrivate?: FieldPolicy<any> | FieldReadFunction<any>;
+  loanDuration?: FieldPolicy<any> | FieldReadFunction<any>;
+  maker?: FieldPolicy<any> | FieldReadFunction<any>;
+  makerName?: FieldPolicy<any> | FieldReadFunction<any>;
+  makerProfilePictureUrl?: FieldPolicy<any> | FieldReadFunction<any>;
+  marketPlace?: FieldPolicy<any> | FieldReadFunction<any>;
+  marketPlaceAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  maxExecutions?: FieldPolicy<any> | FieldReadFunction<any>;
+  netAmount?: FieldPolicy<any> | FieldReadFunction<any>;
+  nft?: FieldPolicy<any> | FieldReadFunction<any>;
+  nftId?: FieldPolicy<any> | FieldReadFunction<any>;
+  nonce?: FieldPolicy<any> | FieldReadFunction<any>;
+  orderType?: FieldPolicy<any> | FieldReadFunction<any>;
+  originalId?: FieldPolicy<any> | FieldReadFunction<any>;
+  platformFees?: FieldPolicy<any> | FieldReadFunction<any>;
+  price?: FieldPolicy<any> | FieldReadFunction<any>;
+  signature?: FieldPolicy<any> | FieldReadFunction<any>;
+  startTime?: FieldPolicy<any> | FieldReadFunction<any>;
+  status?: FieldPolicy<any> | FieldReadFunction<any>;
+  stealth?: FieldPolicy<any> | FieldReadFunction<any>;
+  steppedNetAmount?: FieldPolicy<any> | FieldReadFunction<any>;
+  steppedPrice?: FieldPolicy<any> | FieldReadFunction<any>;
+  taker?: FieldPolicy<any> | FieldReadFunction<any>;
+  takerName?: FieldPolicy<any> | FieldReadFunction<any>;
+  takerProfilePictureUrl?: FieldPolicy<any> | FieldReadFunction<any>;
+  timestamp?: FieldPolicy<any> | FieldReadFunction<any>;
+  updatedDate?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type BigIntCurrencyAmountKeySpecifier = (
   | 'amount'
@@ -14455,6 +14816,7 @@ export type MutationKeySpecifier = (
   | 'markNotificationIdsAsRead'
   | 'markNotificationsAsRead'
   | 'placeSaleAuctionBid'
+  | 'publishBidWithLoanOrder'
   | 'publishBulkOrdersForNfts'
   | 'publishBuyNowPayLaterOrder'
   | 'publishDealOrder'
@@ -14544,6 +14906,7 @@ export type MutationFieldPolicy = {
   markNotificationIdsAsRead?: FieldPolicy<any> | FieldReadFunction<any>;
   markNotificationsAsRead?: FieldPolicy<any> | FieldReadFunction<any>;
   placeSaleAuctionBid?: FieldPolicy<any> | FieldReadFunction<any>;
+  publishBidWithLoanOrder?: FieldPolicy<any> | FieldReadFunction<any>;
   publishBulkOrdersForNfts?: FieldPolicy<any> | FieldReadFunction<any>;
   publishBuyNowPayLaterOrder?: FieldPolicy<any> | FieldReadFunction<any>;
   publishDealOrder?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -15845,6 +16208,7 @@ export type QueryKeySpecifier = (
   | 'getAddressByUsername'
   | 'getArtist'
   | 'getArtistBySlug'
+  | 'getBidWithLoanFill'
   | 'getBorrowingPower'
   | 'getCancelAllNftOrdersCalldata'
   | 'getCancelOrdersCalldata'
@@ -15910,6 +16274,7 @@ export type QueryKeySpecifier = (
   | 'listAuctions'
   | 'listAutoBidRules'
   | 'listBids'
+  | 'listBidsWithLoan'
   | 'listBlendLiens'
   | 'listCollectionFollows'
   | 'listCollectionHolders'
@@ -15985,6 +16350,7 @@ export type QueryFieldPolicy = {
   getAddressByUsername?: FieldPolicy<any> | FieldReadFunction<any>;
   getArtist?: FieldPolicy<any> | FieldReadFunction<any>;
   getArtistBySlug?: FieldPolicy<any> | FieldReadFunction<any>;
+  getBidWithLoanFill?: FieldPolicy<any> | FieldReadFunction<any>;
   getBorrowingPower?: FieldPolicy<any> | FieldReadFunction<any>;
   getCancelAllNftOrdersCalldata?: FieldPolicy<any> | FieldReadFunction<any>;
   getCancelOrdersCalldata?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -16050,6 +16416,7 @@ export type QueryFieldPolicy = {
   listAuctions?: FieldPolicy<any> | FieldReadFunction<any>;
   listAutoBidRules?: FieldPolicy<any> | FieldReadFunction<any>;
   listBids?: FieldPolicy<any> | FieldReadFunction<any>;
+  listBidsWithLoan?: FieldPolicy<any> | FieldReadFunction<any>;
   listBlendLiens?: FieldPolicy<any> | FieldReadFunction<any>;
   listCollectionFollows?: FieldPolicy<any> | FieldReadFunction<any>;
   listCollectionHolders?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -18456,6 +18823,20 @@ export type StrictTypedTypePolicies = {
     keyFields?: false | BidUpdatesKeySpecifier | (() => undefined | BidUpdatesKeySpecifier);
     fields?: BidUpdatesFieldPolicy;
   };
+  BidWithLoanFill?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | BidWithLoanFillKeySpecifier
+      | (() => undefined | BidWithLoanFillKeySpecifier);
+    fields?: BidWithLoanFillFieldPolicy;
+  };
+  BidWithLoanOrder?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | BidWithLoanOrderKeySpecifier
+      | (() => undefined | BidWithLoanOrderKeySpecifier);
+    fields?: BidWithLoanOrderFieldPolicy;
+  };
   BigIntCurrencyAmount?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
       | false
@@ -20440,6 +20821,33 @@ export const HideOrderDocument = gql`
     }
   }
 `;
+export const PublishBidWithLoanOrderDocument = gql`
+  mutation publishBidWithLoanOrder($orderInput: BidWithLoanOrderInput!) {
+    result: publishBidWithLoanOrder(orderInput: $orderInput) {
+      ... on BidWithLoanOrder {
+        id
+        status
+        price
+        netAmount
+        fees
+        currencyAddress
+        expiration
+        taker
+        downPayment
+        loanDuration
+      }
+      ... on SignatureRequest {
+        key
+        typedData {
+          types
+          primaryType
+          domain
+          message
+        }
+      }
+    }
+  }
+`;
 export const PublishBulkOrdersDocument = gql`
   mutation publishBulkOrders($bulkInput: BulkNFTOrdersInput!) {
     result: publishBulkOrdersForNfts(bulkInput: $bulkInput) {
@@ -21261,6 +21669,16 @@ export const BuyWithLoanListingDocument = gql`
     }
   }
 `;
+export const GetBidWithLoanFillDocument = gql`
+  query getBidWithLoanFill($orderId: Int64!) {
+    result: getBidWithLoanFill(orderId: $orderId) {
+      seaportAddress
+      validateCalldata
+      purchaseBundlerAddress
+      emitCalldata
+    }
+  }
+`;
 export const GetCancelOrdersCalldataDocument = gql`
   query getCancelOrdersCalldata($maker: Address!, $orderIds: [Int64!]!) {
     cancelOrdersCalldata: getCancelOrdersCalldata(maker: $maker, orderIds: $orderIds) {
@@ -21272,6 +21690,24 @@ export const GetCancelOrdersCalldataDocument = gql`
 export const GetSaleCalldataDocument = gql`
   query getSaleCalldata($orderId: Int64!, $nftId: Int!, $taker: Address!) {
     saleCalldata: getOrderSaleCalldata(orderIdInt64: $orderId, nftId: $nftId, taker: $taker)
+  }
+`;
+export const ListBidsWithLoanDocument = gql`
+  query listBidsWithLoan($nftId: Int!) {
+    result: listBidsWithLoan(nftId: $nftId) {
+      id
+      status
+      price
+      netAmount
+      fees
+      currencyAddress
+      expiration
+      maker
+      taker
+      downPayment
+      loanDuration
+      fillServed
+    }
   }
 `;
 export const ListOpenSeaListingResultsDocument = gql`
@@ -21503,6 +21939,16 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
         variables,
         options,
       ) as Promise<HideOrderMutation>;
+    },
+    publishBidWithLoanOrder(
+      variables: PublishBidWithLoanOrderMutationVariables,
+      options?: C,
+    ): Promise<PublishBidWithLoanOrderMutation> {
+      return requester<PublishBidWithLoanOrderMutation, PublishBidWithLoanOrderMutationVariables>(
+        PublishBidWithLoanOrderDocument,
+        variables,
+        options,
+      ) as Promise<PublishBidWithLoanOrderMutation>;
     },
     publishBulkOrders(
       variables: PublishBulkOrdersMutationVariables,
@@ -21784,6 +22230,16 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
         options,
       ) as Promise<BuyWithLoanListingQuery>;
     },
+    getBidWithLoanFill(
+      variables: GetBidWithLoanFillQueryVariables,
+      options?: C,
+    ): Promise<GetBidWithLoanFillQuery> {
+      return requester<GetBidWithLoanFillQuery, GetBidWithLoanFillQueryVariables>(
+        GetBidWithLoanFillDocument,
+        variables,
+        options,
+      ) as Promise<GetBidWithLoanFillQuery>;
+    },
     getCancelOrdersCalldata(
       variables: GetCancelOrdersCalldataQueryVariables,
       options?: C,
@@ -21803,6 +22259,16 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
         variables,
         options,
       ) as Promise<GetSaleCalldataQuery>;
+    },
+    listBidsWithLoan(
+      variables: ListBidsWithLoanQueryVariables,
+      options?: C,
+    ): Promise<ListBidsWithLoanQuery> {
+      return requester<ListBidsWithLoanQuery, ListBidsWithLoanQueryVariables>(
+        ListBidsWithLoanDocument,
+        variables,
+        options,
+      ) as Promise<ListBidsWithLoanQuery>;
     },
     listOpenSeaListingResults(
       variables: ListOpenSeaListingResultsQueryVariables,
