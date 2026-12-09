@@ -1,3 +1,24 @@
+# New Features 0.67.0
+
+## Important
+
+An ask's OpenSea listing can now pay the collection's optional creator fees. Existing calls keep working.
+
+## Table of Contents
+
+- [Optional creator fees on OpenSea](#optional-creator-fees-on-opensea)
+
+## Optional creator fees on OpenSea
+
+**Description:**
+
+- NEW: `SingleNftOrderInput.openSeaPaysOptionalCreatorFees` (default `false`). Set on an ask passed to `makeOrdersOnOpenSea`, it makes the ask's OpenSea listing also pay the creator fees the collection asks without OpenSea enforcing them, out of what the seller receives on OpenSea. The API refuses it on a bid and outside `makeOrdersOnOpenSea`.
+- ENHANCEMENT: regenerated GraphQL types, including `OpenSeaListingTerms.optionalCreatorFees`.
+
+```typescript
+await gondi.makeOrdersOnOpenSea([{ ...askInput, openSeaPaysOptionalCreatorFees: true }]);
+```
+
 # Breaking Changes 0.66.0
 
 ## Important
