@@ -2507,8 +2507,7 @@ export class Gondi {
       readProxy: () => wrapper.contract.read.proxyInfo([this.wallet.account.address]),
       readOwner: () => wrapper.contract.read.ownerOf([tokenId]),
     });
-    const state: WrappedPunkState = holding;
-    return { state, proxy, punksAddress, wrapperAddress };
+    return { state: holding, proxy, punksAddress, wrapperAddress };
   }
 
   /** The punk's wrap state with the addresses the wrap and unwrap transactions need. */
@@ -2547,7 +2546,7 @@ export class Gondi {
       this.contracts.Cryptopunks(punksAddress).contract.read.punkIndexToAddress([tokenId]),
       readProxy(),
     ]);
-    const holdingOf = async (): Promise<PunkHolding> => {
+    const holdingOf = async (): Promise<WrappedPunkState> => {
       if (areSameAddress(holder, account)) return 'wallet';
       if (!areSameAddress(proxy, zeroAddress) && areSameAddress(holder, proxy)) return 'proxy';
       const isWrapped =
@@ -2771,14 +2770,8 @@ export type Punk721WrapState = 'wallet' | 'stash' | 'wrapped' | 'other';
 /** Where a CryptoPunk stands on its way into Wrapped CryptoPunks; see `Gondi.wrappedPunkState`. */
 export type WrappedPunkState = 'wallet' | 'proxy' | 'wrapped' | 'other';
 
-/**
- * Where a CryptoPunk sits relative to one wrapper contract: in the wallet, in the wallet's proxy
- * for that wrapper, wrapped with its token in the wallet, or elsewhere.
- */
-type PunkHolding = 'wallet' | 'proxy' | 'wrapped' | 'other';
-
 /** CryptoPunks 721 calls the wallet's proxy its Stash. */
-const PUNK_721_WRAP_STATES: Record<PunkHolding, Punk721WrapState> = {
+const PUNK_721_WRAP_STATES: Record<WrappedPunkState, Punk721WrapState> = {
   wallet: 'wallet',
   proxy: 'stash',
   wrapped: 'wrapped',
