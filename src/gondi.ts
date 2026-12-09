@@ -2372,13 +2372,11 @@ export class Gondi {
    */
   async transferPunkToStash721({ tokenId }: { tokenId: bigint }) {
     const { state, stash, punksAddress } = await this._punk721Holding(tokenId);
-    if (state !== 'wallet') {
-      throw new Error(`Punk ${tokenId} is not held by the wallet (${state})`);
-    }
-    const txHash = await this.contracts
-      .Cryptopunks(punksAddress)
-      .safeContractWrite.transferPunk([stash, tokenId]);
-    return minedTransaction(this.bcClient, txHash);
+    return this._writeInState(
+      { state, expected: 'wallet', refusal: `Punk ${tokenId} is not held by the wallet` },
+      () =>
+        this.contracts.Cryptopunks(punksAddress).safeContractWrite.transferPunk([stash, tokenId]),
+    );
   }
 
   /**
@@ -2388,13 +2386,10 @@ export class Gondi {
    */
   async wrapPunk721({ tokenId }: { tokenId: bigint }) {
     const { state, wrapperAddress } = await this._punk721Holding(tokenId);
-    if (state !== 'stash') {
-      throw new Error(`Punk ${tokenId} is not in the wallet's Stash (${state})`);
-    }
-    const txHash = await this.contracts
-      .Cryptopunks721(wrapperAddress)
-      .safeContractWrite.wrapPunk([tokenId]);
-    return minedTransaction(this.bcClient, txHash);
+    return this._writeInState(
+      { state, expected: 'stash', refusal: `Punk ${tokenId} is not in the wallet's Stash` },
+      () => this.contracts.Cryptopunks721(wrapperAddress).safeContractWrite.wrapPunk([tokenId]),
+    );
   }
 
   /**
@@ -2405,13 +2400,10 @@ export class Gondi {
    */
   async unwrapPunk721({ tokenId }: { tokenId: bigint }) {
     const { state, wrapperAddress } = await this._punk721Holding(tokenId);
-    if (state !== 'wrapped') {
-      throw new Error(`Punk ${tokenId} is not wrapped in the wallet (${state})`);
-    }
-    const txHash = await this.contracts
-      .Cryptopunks721(wrapperAddress)
-      .safeContractWrite.unwrapPunk([tokenId]);
-    return minedTransaction(this.bcClient, txHash);
+    return this._writeInState(
+      { state, expected: 'wrapped', refusal: `Punk ${tokenId} is not wrapped in the wallet` },
+      () => this.contracts.Cryptopunks721(wrapperAddress).safeContractWrite.unwrapPunk([tokenId]),
+    );
   }
 
   /**
@@ -2464,16 +2456,17 @@ export class Gondi {
    */
   async transferPunkToWrappedPunkProxy({ tokenId }: { tokenId: bigint }) {
     const { state, proxy, punksAddress } = await this._wrappedPunkHolding(tokenId);
-    if (state !== 'wallet') {
-      throw new Error(`Punk ${tokenId} is not held by the wallet (${state})`);
-    }
-    if (areSameAddress(proxy, zeroAddress)) {
-      throw new Error('The wallet has no Wrapped CryptoPunks proxy');
-    }
-    const txHash = await this.contracts
-      .Cryptopunks(punksAddress)
-      .safeContractWrite.transferPunk([proxy, tokenId]);
-    return minedTransaction(this.bcClient, txHash);
+    return this._writeInState(
+      { state, expected: 'wallet', refusal: `Punk ${tokenId} is not held by the wallet` },
+      () => {
+        if (areSameAddress(proxy, zeroAddress)) {
+          throw new Error('The wallet has no Wrapped CryptoPunks proxy');
+        }
+        return this.contracts
+          .Cryptopunks(punksAddress)
+          .safeContractWrite.transferPunk([proxy, tokenId]);
+      },
+    );
   }
 
   /**
@@ -2482,15 +2475,14 @@ export class Gondi {
    */
   async mintWrappedPunk({ tokenId }: { tokenId: bigint }) {
     const { state, wrapperAddress } = await this._wrappedPunkHolding(tokenId);
-    if (state !== 'proxy') {
-      throw new Error(
-        `Punk ${tokenId} is not in the wallet's Wrapped CryptoPunks proxy (${state})`,
-      );
-    }
-    const txHash = await this.contracts
-      .WrappedPunks(wrapperAddress)
-      .safeContractWrite.mint([tokenId]);
-    return minedTransaction(this.bcClient, txHash);
+    return this._writeInState(
+      {
+        state,
+        expected: 'proxy',
+        refusal: `Punk ${tokenId} is not in the wallet's Wrapped CryptoPunks proxy`,
+      },
+      () => this.contracts.WrappedPunks(wrapperAddress).safeContractWrite.mint([tokenId]),
+    );
   }
 
   /**
@@ -2500,57 +2492,83 @@ export class Gondi {
    */
   async burnWrappedPunk({ tokenId }: { tokenId: bigint }) {
     const { state, wrapperAddress } = await this._wrappedPunkHolding(tokenId);
-    if (state !== 'wrapped') {
-      throw new Error(`Punk ${tokenId} is not wrapped in the wallet (${state})`);
-    }
-    const txHash = await this.contracts
-      .WrappedPunks(wrapperAddress)
-      .safeContractWrite.burn([tokenId]);
-    return minedTransaction(this.bcClient, txHash);
+    return this._writeInState(
+      { state, expected: 'wrapped', refusal: `Punk ${tokenId} is not wrapped in the wallet` },
+      () => this.contracts.WrappedPunks(wrapperAddress).safeContractWrite.burn([tokenId]),
+    );
   }
 
   /** The punk's legacy wrap state with the addresses its wrap and unwrap transactions need. */
   private async _wrappedPunkHolding(tokenId: bigint) {
-    const { Cryptopunks: punksAddress, WrappedPunks: wrapperAddress } = getContracts(
-      this.wallet.chain,
-    );
+    const { WrappedPunks: wrapperAddress } = getContracts(this.wallet.chain);
     const wrapper = this.contracts.WrappedPunks(wrapperAddress);
-    const account = this.wallet.account.address;
-    const [holder, proxy] = await Promise.all([
-      this.contracts.Cryptopunks(punksAddress).contract.read.punkIndexToAddress([tokenId]),
-      wrapper.contract.read.proxyInfo([account]),
-    ]);
-    const stateOf = async (): Promise<WrappedPunkState> => {
-      if (areSameAddress(holder, account)) return 'wallet';
-      if (!areSameAddress(proxy, zeroAddress) && areSameAddress(holder, proxy)) return 'proxy';
-      const isWrapped =
-        areSameAddress(holder, wrapperAddress) &&
-        areSameAddress(await wrapper.contract.read.ownerOf([tokenId]), account);
-      return isWrapped ? 'wrapped' : 'other';
-    };
-    return { state: await stateOf(), proxy, punksAddress, wrapperAddress };
+    const { holding, proxy, punksAddress } = await this._punkHolding(tokenId, {
+      wrapperAddress,
+      readProxy: () => wrapper.contract.read.proxyInfo([this.wallet.account.address]),
+      readOwner: () => wrapper.contract.read.ownerOf([tokenId]),
+    });
+    const state: WrappedPunkState = holding;
+    return { state, proxy, punksAddress, wrapperAddress };
   }
 
   /** The punk's wrap state with the addresses the wrap and unwrap transactions need. */
   private async _punk721Holding(tokenId: bigint) {
-    const { Cryptopunks: punksAddress, Cryptopunks721: wrapperAddress } = getContracts(
-      this.wallet.chain,
-    );
+    const { Cryptopunks721: wrapperAddress } = getContracts(this.wallet.chain);
     const wrapper = this.contracts.Cryptopunks721(wrapperAddress);
+    const { holding, proxy, punksAddress } = await this._punkHolding(tokenId, {
+      wrapperAddress,
+      readProxy: () => wrapper.contract.read.punkProxyForUser([this.wallet.account.address]),
+      readOwner: () => wrapper.contract.read.ownerOf([tokenId]),
+    });
+    return { state: PUNK_721_WRAP_STATES[holding], stash: proxy, punksAddress, wrapperAddress };
+  }
+
+  /**
+   * Where the wallet's CryptoPunk `tokenId` sits relative to the wrapper at `wrapperAddress`, read
+   * from chain, with the wallet's proxy for that wrapper (`readProxy`, the zero address when it
+   * has none) and the punks market address. `readOwner` reads the wrapped token's owner, and is
+   * only called when the wrapper holds the punk.
+   */
+  private async _punkHolding(
+    tokenId: bigint,
+    {
+      wrapperAddress,
+      readProxy,
+      readOwner,
+    }: {
+      wrapperAddress: Address;
+      readProxy: () => Promise<Address>;
+      readOwner: () => Promise<Address>;
+    },
+  ) {
+    const { Cryptopunks: punksAddress } = getContracts(this.wallet.chain);
     const account = this.wallet.account.address;
-    const [holder, stash] = await Promise.all([
+    const [holder, proxy] = await Promise.all([
       this.contracts.Cryptopunks(punksAddress).contract.read.punkIndexToAddress([tokenId]),
-      wrapper.contract.read.punkProxyForUser([account]),
+      readProxy(),
     ]);
-    const stateOf = async (): Promise<Punk721WrapState> => {
+    const holdingOf = async (): Promise<PunkHolding> => {
       if (areSameAddress(holder, account)) return 'wallet';
-      if (areSameAddress(holder, stash)) return 'stash';
+      if (!areSameAddress(proxy, zeroAddress) && areSameAddress(holder, proxy)) return 'proxy';
       const isWrapped =
-        areSameAddress(holder, wrapperAddress) &&
-        areSameAddress(await wrapper.contract.read.ownerOf([tokenId]), account);
+        areSameAddress(holder, wrapperAddress) && areSameAddress(await readOwner(), account);
       return isWrapped ? 'wrapped' : 'other';
     };
-    return { state: await stateOf(), stash, punksAddress, wrapperAddress };
+    return { holding: await holdingOf(), proxy, punksAddress };
+  }
+
+  /**
+   * Broadcasts `write` once the punk is in the `expected` state and returns the transaction to
+   * wait on; refuses otherwise with `refusal` and the state the punk is in.
+   */
+  private async _writeInState<State extends string>(
+    { state, expected, refusal }: { state: State; expected: State; refusal: string },
+    write: () => Promise<Hash>,
+  ) {
+    if (state !== expected) {
+      throw new Error(`${refusal} (${state})`);
+    }
+    return minedTransaction(this.bcClient, await write());
   }
 
   async buyWithSellAndRepay({
@@ -2752,6 +2770,20 @@ export type Punk721WrapState = 'wallet' | 'stash' | 'wrapped' | 'other';
 
 /** Where a CryptoPunk stands on its way into Wrapped CryptoPunks; see `Gondi.wrappedPunkState`. */
 export type WrappedPunkState = 'wallet' | 'proxy' | 'wrapped' | 'other';
+
+/**
+ * Where a CryptoPunk sits relative to one wrapper contract: in the wallet, in the wallet's proxy
+ * for that wrapper, wrapped with its token in the wallet, or elsewhere.
+ */
+type PunkHolding = 'wallet' | 'proxy' | 'wrapped' | 'other';
+
+/** CryptoPunks 721 calls the wallet's proxy its Stash. */
+const PUNK_721_WRAP_STATES: Record<PunkHolding, Punk721WrapState> = {
+  wallet: 'wallet',
+  proxy: 'stash',
+  wrapped: 'wrapped',
+  other: 'other',
+};
 
 type wrapOldERC721Args = {
   collection: {
