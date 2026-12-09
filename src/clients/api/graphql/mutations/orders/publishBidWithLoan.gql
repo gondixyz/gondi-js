@@ -1,0 +1,25 @@
+mutation publishBidWithLoanOrder($orderInput: BidWithLoanOrderInput!) {
+  result: publishBidWithLoanOrder(orderInput: $orderInput) {
+    ... on BidWithLoanOrder {
+      id
+      status
+      price
+      netAmount
+      fees
+      currencyAddress
+      expiration
+      taker
+      downPayment
+      loanDuration
+    }
+    ... on SignatureRequest {
+      key
+      typedData {
+        types
+        primaryType
+        domain
+        message
+      }
+    }
+  }
+}

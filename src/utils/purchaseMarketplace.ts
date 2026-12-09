@@ -15,7 +15,8 @@ import type { BuyWithLoanInput, BuyWithLoanQuote } from '@/utils/buyWithLoan';
 import { BPS } from '@/utils/loan';
 import { areSameAddress } from '@/utils/string';
 
-const seaportABI = parseAbi([
+/** The Seaport calls a purchase callback or a bid-with-loan acceptance is decoded with. */
+export const seaportABI = parseAbi([
   'struct OfferItem { uint8 itemType; address token; uint256 identifierOrCriteria; uint256 startAmount; uint256 endAmount; }',
   'struct ConsiderationItem { uint8 itemType; address token; uint256 identifierOrCriteria; uint256 startAmount; uint256 endAmount; address recipient; }',
   'struct OrderParameters { address offerer; address zone; OfferItem[] offer; ConsiderationItem[] consideration; uint8 orderType; uint256 startTime; uint256 endTime; bytes32 zoneHash; uint256 salt; bytes32 conduitKey; uint256 totalOriginalConsiderationItems; }',
@@ -23,7 +24,9 @@ const seaportABI = parseAbi([
   'struct CriteriaResolver { uint256 orderIndex; uint8 side; uint256 index; uint256 identifier; bytes32[] criteriaProof; }',
   'struct FulfillmentComponent { uint256 orderIndex; uint256 itemIndex; }',
   'struct Fulfillment { FulfillmentComponent[] offerComponents; FulfillmentComponent[] considerationComponents; }',
+  'struct Order { OrderParameters parameters; bytes signature; }',
   'function matchAdvancedOrders(AdvancedOrder[] orders, CriteriaResolver[] criteriaResolvers, Fulfillment[] fulfillments, address recipient) payable',
+  'function validate(Order[] orders) returns (bool)',
 ]);
 
 type Listing = BuyWithLoanListingQuery['listOrdersV2']['edges'][number]['node'];
@@ -33,7 +36,8 @@ type AdvancedOrder = ContractFunctionArgs<
   'matchAdvancedOrders'
 >[0][number];
 type Parameters = AdvancedOrder['parameters'];
-const parametersAbi = seaportABI[0].inputs[0].components[0];
+/** Seaport's `OrderParameters`, to compare two orders by their ABI encoding. */
+export const parametersAbi = seaportABI[0].inputs[0].components[0];
 const tokenSaleAbi = parseAbi([
   'function buyPunk(uint256 tokenId)',
   'function sellTargetNFT(uint256 tokenId)',

@@ -6,6 +6,7 @@ import { apolloClient } from '@/clients/api/client';
 import { getSdkApollo } from '@/clients/api/sdk';
 import { Wallet } from '@/clients/contracts';
 import {
+  BidWithLoanOrderInput,
   BnplOrderInput,
   BulkNftOrdersInput,
   CollectionOrderInput,
@@ -206,6 +207,21 @@ export class Api {
 
   async publishBuyNowPayLaterOrder(orderInput: BnplOrderInput) {
     const response = await this.api.publishBuyNowPayLaterOrder({ orderInput });
+    return response.result;
+  }
+
+  async publishBidWithLoanOrder(orderInput: BidWithLoanOrderInput) {
+    const response = await this.api.publishBidWithLoanOrder({ orderInput });
+    return response.result;
+  }
+
+  async getBidWithLoanFill(orderId: number) {
+    const response = await this.api.getBidWithLoanFill({ orderId });
+    return response.result;
+  }
+
+  async listBidsWithLoan(nftId: number) {
+    const response = await this.api.listBidsWithLoan({ nftId });
     return response.result;
   }
 

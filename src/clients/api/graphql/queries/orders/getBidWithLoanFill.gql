@@ -1,0 +1,8 @@
+query getBidWithLoanFill($orderId: Int64!) {
+  result: getBidWithLoanFill(orderId: $orderId) {
+    seaportAddress
+    validateCalldata
+    purchaseBundlerAddress
+    emitCalldata
+  }
+}
