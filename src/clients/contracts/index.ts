@@ -16,7 +16,7 @@ import { iCryptoPunks721Abi } from '@/generated/blockchain/cryptopunks721';
 import { oldErc721Abi } from '@/generated/blockchain/oldERC721';
 import { seaportABI } from '@/generated/blockchain/seaport';
 import { erc721ABI } from '@/generated/blockchain/v5';
-import { erc1155Abi } from '@/generated/blockchain/v6';
+import { erc1155Abi, iWrappedPunkAbi } from '@/generated/blockchain/v6';
 import { NftStandard } from '@/model';
 import { areSameAddress } from '@/utils/string';
 
@@ -256,6 +256,15 @@ export class Contracts {
     return new BaseContract({
       address,
       abi: iCryptoPunks721Abi,
+      walletClient: this.walletClient,
+      publicClient: this.publicClient,
+    });
+  }
+
+  WrappedPunks(address: Address) {
+    return new BaseContract({
+      address,
+      abi: iWrappedPunkAbi,
       walletClient: this.walletClient,
       publicClient: this.publicClient,
     });
