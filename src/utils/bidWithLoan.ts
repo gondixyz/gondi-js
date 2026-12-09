@@ -23,6 +23,14 @@ type Context = Pick<Gondi, 'wallet' | 'apiClient' | 'contracts'>;
 type Offers = Parameters<Gondi['buyNowPayLater']>[0]['offers'];
 type Nft = { contractAddress: Address; tokenId: bigint };
 type Fill = GetBidWithLoanFillQuery['result'];
+type Item = { itemType: number; token: Address; startAmount: bigint; endAmount: bigint };
+type Ask = {
+  parameters: {
+    offer: readonly (Item & { identifierOrCriteria: bigint })[];
+    consideration: readonly Item[];
+  };
+  signature: Hex;
+};
 
 const ERC721_ITEM = 2;
 const ERC20_ITEM = 1;
@@ -62,6 +70,30 @@ export type BidWithLoanAcceptance = Fill & {
 const isFixedAmount = (item: { startAmount: bigint; endAmount: bigint }) =>
   item.startAmount === item.endAmount;
 
+/** Whether a Seaport item pays in `currency`, the ERC20 a bid with loan settles in. */
+const isPayment = (item: Item, currency: Address) =>
+  item.itemType === ERC20_ITEM && areSameAddress(item.token, currency);
+
+/**
+ * Whether a Seaport ask is the unsigned one a bid with loan dictates: it offers `nft` alone at a
+ * fixed amount and asks only fixed payments in `currency`. Placing and accepting a bid both require
+ * it; each adds its own checks on price, times, offerer and proceeds.
+ */
+const isDictatedAsk = (ask: Ask, nft: Nft, currency: Address) => {
+  const [item] = ask.parameters.offer;
+  return (
+    ask.signature === '0x' &&
+    ask.parameters.offer.length === 1 &&
+    item.itemType === ERC721_ITEM &&
+    areSameAddress(item.token, nft.contractAddress) &&
+    item.identifierOrCriteria === nft.tokenId &&
+    isFixedAmount(item) &&
+    ask.parameters.consideration.every(
+      (payment) => isPayment(payment, currency) && isFixedAmount(payment),
+    )
+  );
+};
+
 /** The chain's deployments a bid with loan runs on, refusing every chain but Ethereum. */
 const route = (context: Context) => {
   if (context.wallet.chain.id !== mainnet.id)
@@ -77,6 +109,8 @@ const route = (context: Context) => {
     currency: getCurrencies(context.wallet.chain).WETH_ADDRESS,
   };
 };
+
+type Route = ReturnType<typeof route>;
 
 /** The ask and the bundler's counter-bid a signed callback matches on Seaport. */
 const matchedOrders = (data: Hex) => {
@@ -95,11 +129,10 @@ const matchedOrders = (data: Hex) => {
  * of what they sign.
  */
 const assertBidWithLoanCallback = (
-  context: Context,
+  { bundler, seaport, currency }: Route,
   input: BidWithLoanInput,
   callbackData: Hex,
 ) => {
-  const { bundler, seaport, currency } = route(context);
   const callback = PurchaseBundlerV2.decodePurchaseCallback(callbackData);
   if (
     !areSameAddress(callback.reservoirExecutionInfo.module, seaport) ||
@@ -110,17 +143,8 @@ const assertBidWithLoanCallback = (
   )
     throw new Error('Bid execution differs from the confirmed spending limits');
   const { ask, counterBid } = matchedOrders(callback.reservoirExecutionInfo.data);
-  const isPayment = (item: { itemType: number; token: Address }) =>
-    item.itemType === ERC20_ITEM && areSameAddress(item.token, currency);
-  const [nft] = ask.parameters.offer;
   if (
-    ask.signature !== '0x' ||
-    ask.parameters.offer.length !== 1 ||
-    nft.itemType !== ERC721_ITEM ||
-    !areSameAddress(nft.token, input.contractAddress) ||
-    nft.identifierOrCriteria !== input.tokenId ||
-    !isFixedAmount(nft) ||
-    ask.parameters.consideration.some((item) => !isPayment(item) || !isFixedAmount(item)) ||
+    !isDictatedAsk(ask, input, currency) ||
     ask.parameters.consideration.reduce((sum, item) => sum + item.startAmount, 0n) !==
       input.price ||
     ask.parameters.startTime !== input.startTime ||
@@ -132,7 +156,7 @@ const assertBidWithLoanCallback = (
     counterBid.signature !== '0x' ||
     !areSameAddress(counterBid.parameters.offerer, bundler) ||
     payment.length !== 1 ||
-    !isPayment(payment[0]) ||
+    !isPayment(payment[0], currency) ||
     !isFixedAmount(payment[0]) ||
     payment[0].startAmount < input.price
   )
@@ -141,7 +165,7 @@ const assertBidWithLoanCallback = (
 
 /** Rebuilds every loan field the bidder chose, around the callback the API built. */
 const bidWithLoanExecution = (
-  context: Context,
+  { bundler }: Route,
   input: BidWithLoanInput,
   callbackData: Hex,
 ): ExecutionDataV7 => ({
@@ -163,7 +187,7 @@ const bidWithLoanExecution = (
   tokenId: input.tokenId,
   duration: input.loanDuration,
   expirationTime: input.expirationTime,
-  principalReceiver: route(context).bundler,
+  principalReceiver: bundler,
   callbackData,
 });
 
@@ -172,7 +196,8 @@ const bidWithLoanExecution = (
  * against the bid, rebuilds the rest locally, and signs only when the two agree.
  */
 export const makeBidWithLoan = async (context: Context, bid: BidWithLoanInput) => {
-  const { msl, currency } = route(context);
+  const deployments = route(context);
+  const { msl, currency } = deployments;
   const input = { ...bid, startTime: bid.startTime ?? BigInt(Math.floor(Date.now() / 1000)) };
   const orderInput: BidWithLoanOrderInput = {
     contractAddress: input.contractAddress,
@@ -190,8 +215,8 @@ export const makeBidWithLoan = async (context: Context, bid: BidWithLoanInput) =
     throw new Error('Expected the loan execution to sign');
   const received = request.typedData as TypedDataDefinition;
   const callbackData = (received.message as { callbackData: Hex }).callbackData;
-  assertBidWithLoanCallback(context, input, callbackData);
-  const execution = bidWithLoanExecution(context, input, callbackData);
+  assertBidWithLoanCallback(deployments, input, callbackData);
+  const execution = bidWithLoanExecution(deployments, input, callbackData);
   if (hashTypedData(msl.getExecutionTypedData(execution)) !== hashTypedData(received))
     throw new Error('API authorization differs from the confirmed bid');
   orderInput.emitSignature = await msl.signExecutionData({ structToSign: execution });
@@ -221,25 +246,14 @@ export const bidWithLoanAcceptance = async (
   const validate = decodeFunctionData({ abi: seaportABI, data: fill.validateCalldata });
   if (validate.functionName !== 'validate' || validate.args[0].length !== 1)
     throw new Error('Unexpected listing validation');
-  const [{ parameters, signature }] = validate.args[0];
-  const [item] = parameters.offer;
+  const [listing] = validate.args[0];
+  const { parameters } = listing;
   const proceeds = parameters.consideration
     .filter((payment) => areSameAddress(payment.recipient, owner))
     .reduce((sum, payment) => sum + payment.startAmount, 0n);
   if (
-    signature !== '0x' ||
+    !isDictatedAsk(listing, nft, currency) ||
     !areSameAddress(parameters.offerer, owner) ||
-    parameters.offer.length !== 1 ||
-    item.itemType !== ERC721_ITEM ||
-    !areSameAddress(item.token, nft.contractAddress) ||
-    item.identifierOrCriteria !== nft.tokenId ||
-    !isFixedAmount(item) ||
-    parameters.consideration.some(
-      (payment) =>
-        payment.itemType !== ERC20_ITEM ||
-        !areSameAddress(payment.token, currency) ||
-        !isFixedAmount(payment),
-    ) ||
     proceeds < minProceeds
   )
     throw new Error('Listing to validate differs from the accepted bid');
