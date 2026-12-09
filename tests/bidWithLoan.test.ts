@@ -137,8 +137,13 @@ const counterBidParameters = {
 /** The signed callback: the ask, unsigned, matched against the bundler's counter-bid. */
 const callbackData = ({
   ask = askParameters(),
+  counterBid = counterBidParameters,
   amount = DOWN_PAYMENT,
-}: { ask?: ReturnType<typeof askParameters>; amount?: bigint } = {}): Hex =>
+}: {
+  ask?: ReturnType<typeof askParameters>;
+  counterBid?: typeof counterBidParameters;
+  amount?: bigint;
+} = {}): Hex =>
   encodeAbiParameters([PurchaseBundlerV2.EXECUTION_INFO], [
     {
       reservoirExecutionInfo: {
@@ -150,7 +155,7 @@ const callbackData = ({
             [
               { parameters: ask, numerator: 1n, denominator: 1n, signature: '0x', extraData: '0x' },
               {
-                parameters: counterBidParameters,
+                parameters: counterBid,
                 numerator: 1n,
                 denominator: 1n,
                 signature: '0x',
@@ -301,6 +306,18 @@ test('refuses a dictated listing whose price decays', async () => {
   });
 
   await expect(gondiAs(bidder).makeBidWithLoan(bid)).rejects.toThrow('Dictated listing');
+});
+
+test('refuses a counter-bid whose payment decays', async () => {
+  const [payment] = counterBidParameters.offer;
+  apiAnswers({
+    duration: bid.loanDuration,
+    callbackData: callbackData({
+      counterBid: { ...counterBidParameters, offer: [{ ...payment, endAmount: 0n }] },
+    }),
+  });
+
+  await expect(gondiAs(bidder).makeBidWithLoan(bid)).rejects.toThrow('Counter-bid');
 });
 
 test('refuses loan terms that differ from the ones rebuilt locally', async () => {
