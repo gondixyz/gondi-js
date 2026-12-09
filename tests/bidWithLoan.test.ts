@@ -364,6 +364,20 @@ test('refuses a listing whose payment to the owner decays', async () => {
   ).rejects.toThrow('Listing to validate');
 });
 
+test('refuses a listing to validate for another token', async () => {
+  const otherToken = askParameters({ tokenId: 78n });
+  getFill.mockResolvedValueOnce(
+    fill({
+      validateCalldata: validateCalldata(otherToken),
+      emitCalldata: emitCalldata(callbackData({ ask: otherToken })),
+    }),
+  );
+
+  await expect(
+    gondiAs(owner).prepareBidWithLoanAcceptance({ ...acceptance, minProceeds: 0n }),
+  ).rejects.toThrow('Listing to validate');
+});
+
 test('refuses a loan execution that fills another listing', async () => {
   getFill.mockResolvedValueOnce(
     fill({
