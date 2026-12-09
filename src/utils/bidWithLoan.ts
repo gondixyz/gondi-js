@@ -70,9 +70,9 @@ export type BidWithLoanAcceptance = Fill & {
 const isFixedAmount = (item: { startAmount: bigint; endAmount: bigint }) =>
   item.startAmount === item.endAmount;
 
-/** Whether a Seaport item pays in `currency`, the ERC20 a bid with loan settles in. */
-const isPayment = (item: Item, currency: Address) =>
-  item.itemType === ERC20_ITEM && areSameAddress(item.token, currency);
+/** Whether a Seaport item pays a fixed amount in `currency`, the ERC20 a bid with loan settles in. */
+const isFixedPayment = (item: Item, currency: Address) =>
+  item.itemType === ERC20_ITEM && areSameAddress(item.token, currency) && isFixedAmount(item);
 
 /**
  * Whether a Seaport ask is the unsigned one a bid with loan dictates: it offers `nft` alone at a
@@ -88,9 +88,7 @@ const isDictatedAsk = (ask: Ask, nft: Nft, currency: Address) => {
     areSameAddress(item.token, nft.contractAddress) &&
     item.identifierOrCriteria === nft.tokenId &&
     isFixedAmount(item) &&
-    ask.parameters.consideration.every(
-      (payment) => isPayment(payment, currency) && isFixedAmount(payment),
-    )
+    ask.parameters.consideration.every((payment) => isFixedPayment(payment, currency))
   );
 };
 
@@ -156,8 +154,7 @@ const assertBidWithLoanCallback = (
     counterBid.signature !== '0x' ||
     !areSameAddress(counterBid.parameters.offerer, bundler) ||
     payment.length !== 1 ||
-    !isPayment(payment[0], currency) ||
-    !isFixedAmount(payment[0]) ||
+    !isFixedPayment(payment[0], currency) ||
     payment[0].startAmount < input.price
   )
     throw new Error('Counter-bid differs from the confirmed bid');
