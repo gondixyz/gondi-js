@@ -1,3 +1,57 @@
+# New Features 0.69.0
+
+## Important
+
+Bots and integrations can follow GONDI listings and sales live over a websocket with the new `gondi/stream` entry point, without signing in. It is a separate entry point that loads neither Apollo nor viem, and it works with both `import` and `require`. Existing calls keep working.
+
+## Table of Contents
+
+- [Stream listings and sales](#stream-listings-and-sales)
+- [Package exports](#package-exports)
+- [Lending API address](#lending-api-address)
+
+## Stream listings and sales
+
+**Description:**
+
+- NEW: `GondiStreamClient`, from `gondi/stream`, streams GONDI's public `activityUpdates` subscription. `onListing(filters, callback)` and `onSale(filters, callback)` call back once per new public listing or sale and return a function that stops that subscription; `disconnect()` stops them all.
+- Filters (`marketplaces`, `collections`, `blockchains`, `artists`) are applied by the server. By default only events on GONDI's own marketplace are streamed (`marketplaces: ['NATIVE']`).
+- Events arrive parsed: prices as `bigint`, dates as `Date`, and the NFT's contract, token id, collection slug and gondi.xyz link. A listing of an NFT that is collateral in a loan ("sell and repay") has `inLoan: true`.
+- The client reconnects by itself with a backoff capped at 30 seconds, closes a socket that stops answering pings, and restarts a subscription the server ended. A callback that throws goes to `onError` and the stream carries on. `onConnected({ reconnected })` and `onClosed(code)` report the connection.
+- Events that happen while the socket is down are not replayed: read them with the GraphQL API's `listEvents` if needed.
+
+```ts
+import WebSocket from 'ws'; // only on Node.js before 22, which has no global WebSocket
+import { GondiStreamClient } from 'gondi/stream';
+
+const stream = new GondiStreamClient({ webSocketImpl: WebSocket });
+stream.onListing({}, (listing) => console.log(listing.nft.url, listing.price));
+```
+
+**Migration Steps:**
+
+- None.
+
+## Package exports
+
+**Description:**
+
+- ENHANCEMENT: `package.json` declares an `exports` map for the first time: `gondi`, `gondi/stream` and `gondi/dist/*`, so existing deep imports such as `gondi/dist/src/blockchain` keep resolving, with their types.
+
+**Migration Steps:**
+
+- None, unless you import a path outside `dist/`, which now fails to resolve. Import it from `gondi` or `gondi/dist/...` instead.
+
+## Lending API address
+
+**Description:**
+
+- ENHANCEMENT: the lending API defaults to `https://api.gondi.xyz`, the same API that `https://api2.gondi.xyz` served. `GONDI_URL` still overrides it.
+
+**Migration Steps:**
+
+- None.
+
 # Bug Fixes 0.68.1
 
 ## Important

@@ -13,3 +13,21 @@ import manifest from '../package.json';
 test.each(['preinstall', 'install', 'postinstall'])('the package has no %s script', (script) => {
   expect(manifest.scripts).not.toHaveProperty(script);
 });
+
+/**
+ * Adding `exports` closes every path it does not list, so the deep imports consumers already use
+ * (the frontend's `gondi/dist/src/blockchain`) must stay listed, with their declaration files.
+ */
+test('the exports map keeps the root, the stream entry and the dist folder', () => {
+  expect(manifest.exports['.']).toEqual({
+    types: './dist/src/index.d.ts',
+    import: './dist/index.mjs',
+    default: './dist/index.mjs',
+  });
+  expect(manifest.exports['./stream']).toEqual({
+    types: './dist/src/stream/index.d.ts',
+    import: './dist/stream.mjs',
+    require: './dist/stream.cjs',
+  });
+  expect(manifest.exports['./dist/*']).toEqual({ types: './dist/*.d.ts', default: './dist/*' });
+});

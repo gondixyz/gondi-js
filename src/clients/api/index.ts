@@ -67,9 +67,6 @@ const qualifyingPreview = (preview: PreviewItemLoanOfferCompetitionQuery['previe
   return preview;
 };
 
-export const apiDomain = () => process.env.GONDI_URL ?? 'https://api.gondi.xyz';
-export const lendingApiDomain = () => process.env.GONDI_URL ?? 'https://api2.gondi.xyz';
-
 export class Api {
   api: ReturnType<typeof getSdkApollo>;
   getSaleCalldata;

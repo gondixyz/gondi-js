@@ -9053,6 +9053,16 @@ export type SaleOfferInfoFragment = {
   nonce: bigint;
 };
 
+export type StreamNftInfoFragment = {
+  __typename?: 'NFT';
+  tokenId: bigint;
+  collection?: {
+    __typename?: 'Collection';
+    slug: string;
+    contractData: { __typename?: 'ContractData'; contractAddress: Address; blockchain: string };
+  } | null;
+};
+
 export type ListNftMutationVariables = Exact<{
   nftId: Scalars['Int'];
 }>;
@@ -10948,6 +10958,216 @@ export type PreviewRenegotiationCompetitionQuery = {
       maximumEaprNumerator: bigint;
       maximumEaprDenominator: bigint;
     }>;
+  };
+};
+
+export type ActivityListingsSubscriptionVariables = Exact<{
+  marketplaces?: InputMaybe<Array<MarketPlaceType> | MarketPlaceType>;
+  collections?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  blockchains?: InputMaybe<Array<BlockchainEnum> | BlockchainEnum>;
+  artists?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+}>;
+
+export type ActivityListingsSubscription = {
+  __typename?: 'Subscription';
+  activityUpdates: {
+    __typename?: 'ActivityUpdate';
+    event:
+      | {
+          __typename: 'BidWithLoanOrder';
+          id: string;
+          createdDate: Date;
+          price: bigint;
+          maker: Address;
+          marketPlace: string;
+          currency: { __typename?: 'Currency'; address: Address; symbol: string; decimals: number };
+        }
+      | {
+          __typename: 'BuyNowPayLaterOrder';
+          id: string;
+          createdDate: Date;
+          price: bigint;
+          maker: Address;
+          marketPlace: string;
+          currency: { __typename?: 'Currency'; address: Address; symbol: string; decimals: number };
+        }
+      | { __typename: 'CollectionOffer' }
+      | {
+          __typename: 'CollectionOrder';
+          id: string;
+          createdDate: Date;
+          price: bigint;
+          maker: Address;
+          marketPlace: string;
+          currency: { __typename?: 'Currency'; address: Address; symbol: string; decimals: number };
+        }
+      | { __typename: 'Deal' }
+      | { __typename: 'LoanAuctioned' }
+      | { __typename: 'LoanDefaulted' }
+      | { __typename: 'LoanExtended' }
+      | { __typename: 'LoanForeclosed' }
+      | { __typename: 'LoanInitiated' }
+      | { __typename: 'LoanListingEvent' }
+      | { __typename: 'LoanRefinanced' }
+      | { __typename: 'LoanRefinancedFromOffers' }
+      | { __typename: 'LoanRepaid' }
+      | { __typename: 'LoanSentToAuction' }
+      | { __typename: 'Mint' }
+      | {
+          __typename: 'MultipleTraitOrder';
+          id: string;
+          createdDate: Date;
+          price: bigint;
+          maker: Address;
+          marketPlace: string;
+          currency: { __typename?: 'Currency'; address: Address; symbol: string; decimals: number };
+        }
+      | { __typename: 'OffChainSale' }
+      | { __typename: 'Renegotiation' }
+      | { __typename: 'Sale' }
+      | {
+          __typename: 'SellAndRepayOrder';
+          id: string;
+          createdDate: Date;
+          price: bigint;
+          maker: Address;
+          marketPlace: string;
+          currency: { __typename?: 'Currency'; address: Address; symbol: string; decimals: number };
+          nft: {
+            __typename?: 'NFT';
+            tokenId: bigint;
+            collection?: {
+              __typename?: 'Collection';
+              slug: string;
+              contractData: {
+                __typename?: 'ContractData';
+                contractAddress: Address;
+                blockchain: string;
+              };
+            } | null;
+          };
+        }
+      | {
+          __typename: 'SetBidOrder';
+          id: string;
+          createdDate: Date;
+          price: bigint;
+          maker: Address;
+          marketPlace: string;
+          currency: { __typename?: 'Currency'; address: Address; symbol: string; decimals: number };
+        }
+      | { __typename: 'SetOffer' }
+      | { __typename: 'SingleNFTOffer' }
+      | {
+          __typename: 'SingleNFTOrder';
+          id: string;
+          createdDate: Date;
+          price: bigint;
+          maker: Address;
+          marketPlace: string;
+          currency: { __typename?: 'Currency'; address: Address; symbol: string; decimals: number };
+          nft: {
+            __typename?: 'NFT';
+            tokenId: bigint;
+            collection?: {
+              __typename?: 'Collection';
+              slug: string;
+              contractData: {
+                __typename?: 'ContractData';
+                contractAddress: Address;
+                blockchain: string;
+              };
+            } | null;
+          };
+        }
+      | {
+          __typename: 'StealthMaskedOrder';
+          id: string;
+          createdDate: Date;
+          price: bigint;
+          maker: Address;
+          marketPlace: string;
+          currency: { __typename?: 'Currency'; address: Address; symbol: string; decimals: number };
+        }
+      | { __typename: 'TraitOffer' }
+      | {
+          __typename: 'TraitOrder';
+          id: string;
+          createdDate: Date;
+          price: bigint;
+          maker: Address;
+          marketPlace: string;
+          currency: { __typename?: 'Currency'; address: Address; symbol: string; decimals: number };
+        }
+      | { __typename: 'Transfer' };
+  };
+};
+
+export type ActivitySalesSubscriptionVariables = Exact<{
+  marketplaces?: InputMaybe<Array<MarketPlaceType> | MarketPlaceType>;
+  collections?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  blockchains?: InputMaybe<Array<BlockchainEnum> | BlockchainEnum>;
+  artists?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+}>;
+
+export type ActivitySalesSubscription = {
+  __typename?: 'Subscription';
+  activityUpdates: {
+    __typename?: 'ActivityUpdate';
+    event:
+      | { __typename: 'BidWithLoanOrder' }
+      | { __typename: 'BuyNowPayLaterOrder' }
+      | { __typename: 'CollectionOffer' }
+      | { __typename: 'CollectionOrder' }
+      | { __typename: 'Deal' }
+      | { __typename: 'LoanAuctioned' }
+      | { __typename: 'LoanDefaulted' }
+      | { __typename: 'LoanExtended' }
+      | { __typename: 'LoanForeclosed' }
+      | { __typename: 'LoanInitiated' }
+      | { __typename: 'LoanListingEvent' }
+      | { __typename: 'LoanRefinanced' }
+      | { __typename: 'LoanRefinancedFromOffers' }
+      | { __typename: 'LoanRepaid' }
+      | { __typename: 'LoanSentToAuction' }
+      | { __typename: 'Mint' }
+      | { __typename: 'MultipleTraitOrder' }
+      | { __typename: 'OffChainSale' }
+      | { __typename: 'Renegotiation' }
+      | {
+          __typename: 'Sale';
+          id: string;
+          timestamp: Date;
+          txHash: Hash;
+          price: bigint;
+          currencyAddress: Address;
+          usdcPriceAtTimestamp?: number | null;
+          sender: Address;
+          receiver: Address;
+          marketPlace: string;
+          nft: {
+            __typename?: 'NFT';
+            tokenId: bigint;
+            collection?: {
+              __typename?: 'Collection';
+              slug: string;
+              contractData: {
+                __typename?: 'ContractData';
+                contractAddress: Address;
+                blockchain: string;
+              };
+            } | null;
+          };
+        }
+      | { __typename: 'SellAndRepayOrder' }
+      | { __typename: 'SetBidOrder' }
+      | { __typename: 'SetOffer' }
+      | { __typename: 'SingleNFTOffer' }
+      | { __typename: 'SingleNFTOrder' }
+      | { __typename: 'StealthMaskedOrder' }
+      | { __typename: 'TraitOffer' }
+      | { __typename: 'TraitOrder' }
+      | { __typename: 'Transfer' };
   };
 };
 
@@ -20651,6 +20871,18 @@ export const SaleOfferInfoFragmentDoc = gql`
     nonce
   }
 `;
+export const StreamNftInfoFragmentDoc = gql`
+  fragment StreamNftInfo on NFT {
+    tokenId
+    collection {
+      slug
+      contractData {
+        contractAddress
+        blockchain
+      }
+    }
+  }
+`;
 export const ListNftDocument = gql`
   mutation listNft($nftId: Int!) {
     addOrUpdateListing(nftId: $nftId) {
@@ -21816,6 +22048,84 @@ export const PreviewRenegotiationCompetitionDocument = gql`
     }
   }
 `;
+export const ActivityListingsDocument = gql`
+  subscription activityListings(
+    $marketplaces: [MarketPlaceType!]
+    $collections: [Int!]
+    $blockchains: [BlockchainEnum!]
+    $artists: [Int!]
+  ) {
+    activityUpdates(
+      eventTypes: [SALE_LISTING]
+      marketplaces: $marketplaces
+      collections: $collections
+      blockchains: $blockchains
+      artists: $artists
+    ) {
+      event {
+        __typename
+        ... on Order {
+          id
+          createdDate
+          price
+          currency {
+            address
+            symbol
+            decimals
+          }
+          maker
+          marketPlace
+        }
+        ... on SingleNFTOrder {
+          nft {
+            ...StreamNftInfo
+          }
+        }
+        ... on SellAndRepayOrder {
+          nft {
+            ...StreamNftInfo
+          }
+        }
+      }
+    }
+  }
+  ${StreamNftInfoFragmentDoc}
+`;
+export const ActivitySalesDocument = gql`
+  subscription activitySales(
+    $marketplaces: [MarketPlaceType!]
+    $collections: [Int!]
+    $blockchains: [BlockchainEnum!]
+    $artists: [Int!]
+  ) {
+    activityUpdates(
+      eventTypes: [SALE]
+      marketplaces: $marketplaces
+      collections: $collections
+      blockchains: $blockchains
+      artists: $artists
+    ) {
+      event {
+        __typename
+        ... on Sale {
+          id
+          timestamp
+          txHash
+          price
+          currencyAddress
+          usdcPriceAtTimestamp
+          sender
+          receiver
+          marketPlace
+          nft {
+            ...StreamNftInfo
+          }
+        }
+      }
+    }
+  }
+  ${StreamNftInfoFragmentDoc}
+`;
 export type Requester<C = {}, E = unknown> = <R, V>(
   doc: DocumentNode,
   vars?: V,
@@ -22316,6 +22626,26 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
         variables,
         options,
       ) as Promise<PreviewRenegotiationCompetitionQuery>;
+    },
+    activityListings(
+      variables?: ActivityListingsSubscriptionVariables,
+      options?: C,
+    ): AsyncIterable<ActivityListingsSubscription> {
+      return requester<ActivityListingsSubscription, ActivityListingsSubscriptionVariables>(
+        ActivityListingsDocument,
+        variables,
+        options,
+      ) as AsyncIterable<ActivityListingsSubscription>;
+    },
+    activitySales(
+      variables?: ActivitySalesSubscriptionVariables,
+      options?: C,
+    ): AsyncIterable<ActivitySalesSubscription> {
+      return requester<ActivitySalesSubscription, ActivitySalesSubscriptionVariables>(
+        ActivitySalesDocument,
+        variables,
+        options,
+      ) as AsyncIterable<ActivitySalesSubscription>;
     },
   };
 }

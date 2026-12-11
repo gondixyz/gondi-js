@@ -1,12 +1,36 @@
 {
   "name": "gondi",
-  "version": "0.68.1",
+  "version": "0.69.0",
   "description": "TypeScript SDK for GONDI, the NFT marketplace with built-in lending: bid on, list and sell NFTs, and borrow or lend against them",
   "license": "MIT",
   "type": "module",
   "main": "dist/index.mjs",
   "module": "dist/index.mjs",
   "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.mjs"
+    },
+    "./stream": {
+      "types": "./dist/src/stream/index.d.ts",
+      "import": "./dist/stream.mjs",
+      "require": "./dist/stream.cjs"
+    },
+    "./dist/*": {
+      "types": "./dist/*.d.ts",
+      "default": "./dist/*"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "stream": [
+        "dist/src/stream/index.d.ts"
+      ]
+    }
+  },
   "files": [
     "dist"
   ],
@@ -87,6 +111,7 @@
     "apollo-link-scalars": "^4.0.2",
     "graphql": "^16.8.1",
     "graphql-tag": "^2.12.6",
+    "graphql-ws": "^6.5.0",
     "viem": "^2.55.13"
   },
   "peerDependencies": {

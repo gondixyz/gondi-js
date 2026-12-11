@@ -1,0 +1,32 @@
+subscription activitySales(
+  $marketplaces: [MarketPlaceType!]
+  $collections: [Int!]
+  $blockchains: [BlockchainEnum!]
+  $artists: [Int!]
+) {
+  activityUpdates(
+    eventTypes: [SALE]
+    marketplaces: $marketplaces
+    collections: $collections
+    blockchains: $blockchains
+    artists: $artists
+  ) {
+    event {
+      __typename
+      ... on Sale {
+        id
+        timestamp
+        txHash
+        price
+        currencyAddress
+        usdcPriceAtTimestamp
+        sender
+        receiver
+        marketPlace
+        nft {
+          ...StreamNftInfo
+        }
+      }
+    }
+  }
+}

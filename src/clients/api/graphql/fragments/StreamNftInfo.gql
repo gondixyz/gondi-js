@@ -1,0 +1,10 @@
+fragment StreamNftInfo on NFT {
+  tokenId
+  collection {
+    slug
+    contractData {
+      contractAddress
+      blockchain
+    }
+  }
+}
