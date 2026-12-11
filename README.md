@@ -53,7 +53,7 @@ Typescript types are included in the package.
 
 Bids and listings are [Seaport](https://github.com/ProjectOpenSea/seaport) orders. Publishing one
 costs no gas: the wallet signs it, and the tokens stay in the wallet until someone fills it. The
-[trading API guide](https://docs.gondi.xyz/trading-api/getting-started/) covers the rest, such as
+[developer docs](https://docs.gondi.xyz/developers/getting-started/) cover the rest, such as
 price steps, required royalties and stealth bids.
 
 The examples below run in order, with the `gondi` client from [Getting Started](#getting-started)
