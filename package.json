@@ -1,6 +1,6 @@
 {
   "name": "gondi",
-  "version": "0.69.0",
+  "version": "0.70.0",
   "description": "TypeScript SDK for GONDI, the NFT marketplace with built-in lending: bid on, list and sell NFTs, and borrow or lend against them",
   "license": "MIT",
   "type": "module",
