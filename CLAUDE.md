@@ -156,7 +156,8 @@ After transactions, events are parsed with `parseEventLogs`. Always validate the
   repo (`docs/` is gitignored). The `Main` workflow regenerates it on each
   release and publishes it to the `gh-pages` branch:
   - `docs/lts/` → site root (served at https://gondixyz.github.io/gondi-js)
-  - `docs/{version}/` → `gondixyz.github.io/gondi-js/{version}/` (versioned, accumulates)
+  - `docs/{version}/` → `gondixyz.github.io/gondi-js/{version}/` (the newest 10 versions;
+    GitHub Pages caps the site at 1 GB)
 - Run `bun run docs` locally only when you want to preview output; do not commit
   the result.
 - Ensure JSDoc on all exported types, methods, and interfaces reflects API

@@ -1,11 +1,14 @@
 # Gondi.js
 
-A JavaScript library for crypto-native lending: borrow, lend & refinance NFTs (non-fungible tokens).
+The TypeScript SDK for [GONDI](https://www.gondi.xyz), an NFT marketplace with built-in lending: bid on, list and sell NFTs (non-fungible tokens), and borrow, lend and refinance against them.
+
+Guides and the API reference are at [docs.gondi.xyz](https://docs.gondi.xyz); every SDK method is in the [SDK reference](https://gondixyz.github.io/gondi-js/).
 
 ## Table of Contents
 
 - [Installation](#installation)
 - [Getting Started](#getting-started)
+- [Trading](#trading)
 - [Headless lender (scripts and AI agents)](#headless-lender-scripts-and-ai-agents)
 - [Supported chains and currencies](#supported-chains-and-currencies)
 - [Reading lending data](#reading-lending-data)
@@ -45,6 +48,98 @@ const gondi = new Gondi({ wallet });
 ```
 
 Typescript types are included in the package.
+
+## Trading
+
+Bids and listings are [Seaport](https://github.com/ProjectOpenSea/seaport) orders. Publishing one
+costs no gas: the wallet signs it, and the tokens stay in the wallet until someone fills it. The
+[trading API guide](https://docs.gondi.xyz/trading-api/getting-started/) covers the rest, such as
+price steps, required royalties and stealth bids.
+
+The examples below run in order, with the `gondi` client from [Getting Started](#getting-started)
+and Ethereum addresses.
+
+### Approve the currency and the NFT
+
+Both approvals are onchain, once per currency and once per NFT contract. They go to different
+contracts: Seaport takes the currency of a bid, while the OpenSea conduit, not Seaport, takes the
+NFT of a listing or a sale.
+
+```typescript
+import { parseEther, zeroAddress } from 'viem';
+
+const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
+const PUDGY_PENGUINS = '0xBd3531dA5CF5857e7CfAA92426877b022e612cf8';
+const SEAPORT = '0x0000000000000068F116a894984e2DB1123eB395';
+const OPENSEA_CONDUIT = '0x1E0049783F008A0085193E00003D00cd54003c71';
+
+// To bid.
+const approval = await gondi.approveToken({ tokenAddress: WETH, to: SEAPORT }); // Unlimited unless you pass `amount`.
+await approval.waitTxInBlock();
+
+// To list, or to sell into a bid.
+const nftApproval = await gondi.approveNFTForAll({
+  nftAddress: PUDGY_PENGUINS,
+  standard: 'ERC721',
+  to: OPENSEA_CONDUIT,
+});
+await nftApproval.waitTxInBlock();
+```
+
+### Place a bid
+
+```typescript
+const now = BigInt(Math.floor(Date.now() / 1_000));
+
+// A collection bid: fills with any Pudgy Penguin.
+const bid = await gondi.makeOrder({
+  collectionId: await gondi.collectionId({ slug: 'pudgypenguins' }),
+  currencyAddress: WETH,
+  price: parseEther('2'), // What each NFT costs you, fees included.
+  maxExecutions: 3n, // Buys up to three NFTs; 1 when omitted.
+  startTime: now,
+  expirationTime: now + 86_400n, // Valid for one day.
+  isAsk: false,
+});
+```
+
+To bid on one NFT, pass `contractAddress` and `tokenId` instead of `collectionId` and
+`maxExecutions`. Trait and set bids take `traitIds` or `nftIds`; see
+[Placing Bids](https://docs.gondi.xyz/trading-api/placing-bids/).
+
+### List an NFT
+
+```typescript
+const listing = await gondi.makeOrder({
+  contractAddress: PUDGY_PENGUINS,
+  tokenId: 1n, // An NFT the wallet holds.
+  currencyAddress: zeroAddress, // ETH, or an ERC-20 such as WETH.
+  price: parseEther('12'), // What the buyer pays; fees come out of it.
+  startTime: now,
+  expirationTime: now + 7n * 86_400n,
+  isAsk: true,
+});
+```
+
+`makeOrders` publishes several single-NFT orders with one signature.
+
+### Cancel orders
+
+```typescript
+// Most bids cancel without gas; listings, and the rest of the bids, cancel onchain.
+const { offChainOrderIds, transactions } = await gondi.cancelOrders({
+  orderIds: [Number(bid.id), Number(listing.id)],
+});
+for (const transaction of transactions) await transaction.waitTxInBlock();
+```
+
+### Fill orders
+
+`sellNft` sells an NFT into a bid. To buy a listing, see
+[Listing & Buying](https://docs.gondi.xyz/trading-api/listing-and-buying/#buying-a-listing).
+
+[`examples/makeOrder.ts`](./examples/makeOrder.ts) and
+[`examples/cancelOrder.ts`](./examples/cancelOrder.ts) run these flows against a local chain.
 
 ## Headless lender (scripts and AI agents)
 
