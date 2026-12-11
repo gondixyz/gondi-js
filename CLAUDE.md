@@ -15,7 +15,7 @@ Gondi.js is a TypeScript SDK for NFT-backed lending on Ethereum. It provides fun
 - **Verify**: `bun run verify` (lint, which includes the format check, then tests; what CI runs)
 - **Lint fix**: `bun run lint-fix`
 - **Format**: `bun run fmt`
-- **GraphQL codegen**: `bun run gql:types` (requires `GONDI_API` env var or defaults to `https://api2.gondi.xyz/lending/graphql`; uses `.env` file)
+- **GraphQL codegen**: `bun run gql:types` (requires `GONDI_API` env var or defaults to `https://api.gondi.xyz/lending/graphql`; uses `.env` file)
 - **Docs**: `bun run docs`
 
 Pre-commit hook runs `bun lint && bun fmt-check`.
@@ -68,6 +68,10 @@ Scalar mappings: `BigInt`→`bigint`, `Address`/`Hash`/`Hex`→viem types, `Date
 
 - `src/generated/graphql/` — GraphQL codegen output
 - `src/generated/blockchain/` — Contract ABIs (v4–v7, seaport, cryptopunks, etc.)
+
+### Stream Entry Point (`gondi/stream`)
+
+`src/stream/` is a second package entry, built by `esbuild.js` as `dist/stream.mjs` and `dist/stream.cjs` and mapped in `package.json` `exports` (plus `typesVersions` for `moduleResolution: node`). It must not import `@/gondi`, Apollo or viem at runtime: only `graphql-ws/client`, the `.gql` documents (loaded as text by esbuild and by `bunfig.toml` in tests) and type-only imports from `@/generated/graphql`. Scalars arrive as JSON strings there, so `src/stream/events.ts` parses them. The `exports` map must keep `./dist/*` for consumers' deep type imports (`tests/package.test.ts` checks it).
 
 ### Path Alias
 
