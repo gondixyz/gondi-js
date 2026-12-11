@@ -1,15 +1,36 @@
+# New Features 0.70.0
+
+## Important
+
+Sellers can list items on OpenSea only, with no GONDI listing behind them, and follow or relist those listings by their own ids. Existing calls keep working.
+
+## Table of Contents
+
+- [List on OpenSea only](#list-on-opensea-only)
+
+## List on OpenSea only
+
+**Description:**
+
+- NEW: `gondi.makeOrdersOnlyOnOpenSea(orders)` signs public Ethereum asks as OpenSea listings alone. No GONDI order is stored, and it returns each listing `PENDING` with its `id`.
+- NEW: `gondi.openSeaListingResults(orderIds, ids)` takes an optional second list, the listings' own `id`s, which is how a listing from `makeOrdersOnlyOnOpenSea` is followed. Each result now carries its `id`.
+- NEW: `gondi.relistOrdersOnOpenSea(orderIds, ids)` takes an optional second list, the `id`s of failed listings from `makeOrdersOnlyOnOpenSea`, which have no order id, and signs them again at their original OpenSea price. Each relisted result carries its `id`.
+
+**Migration Steps:**
+
+- None.
+
 # New Features 0.69.0
 
 ## Important
 
-Bots and integrations can follow GONDI listings and sales live over a websocket with the new `gondi/stream` entry point, without signing in. It is a separate entry point that loads neither Apollo nor viem, and it works with both `import` and `require`. Sellers can also list items on OpenSea only, with no GONDI listing behind them, and follow those listings by their own ids. Existing calls keep working.
+Bots and integrations can follow GONDI listings and sales live over a websocket with the new `gondi/stream` entry point, without signing in. It is a separate entry point that loads neither Apollo nor viem, and it works with both `import` and `require`. Existing calls keep working.
 
 ## Table of Contents
 
 - [Stream listings and sales](#stream-listings-and-sales)
 - [Package exports](#package-exports)
 - [Lending API address](#lending-api-address)
-- [List on OpenSea only](#list-on-opensea-only)
 
 ## Stream listings and sales
 
@@ -48,18 +69,6 @@ stream.onListing({}, (listing) => console.log(listing.nft.url, listing.price));
 **Description:**
 
 - ENHANCEMENT: the lending API defaults to `https://api.gondi.xyz`, the same API that `https://api2.gondi.xyz` served. `GONDI_URL` still overrides it.
-
-**Migration Steps:**
-
-- None.
-
-## List on OpenSea only
-
-**Description:**
-
-- NEW: `gondi.makeOrdersOnlyOnOpenSea(orders)` signs public Ethereum asks as OpenSea listings alone. No GONDI order is stored, and it returns each listing `PENDING` with its `id`.
-- NEW: `gondi.openSeaListingResults(orderIds, ids)` takes an optional second list, the listings' own `id`s, which is how a listing from `makeOrdersOnlyOnOpenSea` is followed. Each result now carries its `id`.
-- NEW: `gondi.relistOrdersOnOpenSea(orderIds, ids)` takes an optional second list, the `id`s of failed listings from `makeOrdersOnlyOnOpenSea`, which have no order id, and signs them again at their original OpenSea price. Each relisted result carries its `id`.
 
 **Migration Steps:**
 
