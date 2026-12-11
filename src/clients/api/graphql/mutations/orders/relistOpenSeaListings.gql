@@ -11,6 +11,7 @@ mutation relistOpenSeaListings($relistInput: RelistOpenSeaListingsInput!) {
     }
     ... on RelistOpenSeaListingsResult {
       openSeaListings {
+        id
         contractAddress
         tokenId
         orderHash
