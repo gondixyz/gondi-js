@@ -1,59 +1,43 @@
+import { parseEther } from 'viem';
+
 import {
-  setAllowances,
-  test721Collection,
+  approveToken,
+  SEAPORT_CONTRACT_ADDRESS,
   testCurrency,
   testNftCollateralAddress,
-  testSingleNftOfferInput,
   testTokenId,
   users,
 } from './common';
 
-const cancelOrder = async () => {
-  const signedOffer = await users[0].makeSingleNftOffer(testSingleNftOfferInput);
-  const emitLoan = await users[1].emitLoan({
-    offerExecution: users[1].offerExecutionFromOffers([signedOffer]),
-    duration: signedOffer.duration,
-    nftCollateralAddress: testNftCollateralAddress,
-    tokenId: testTokenId,
-  });
-  const { loan, loanId } = await emitLoan.waitTxInBlock();
-  try {
-    const order = await users[1].makeSellAndRepayOrder({
-      contractAddress: test721Collection.contractAddress,
-      tokenId: testTokenId,
-      amount: 1n,
-      expirationTime: 1n,
-      currencyAddress: testCurrency,
-      isAsk: true,
-      startTime: 0n,
-    });
-    console.log(`order placed successfully: ${JSON.stringify(order, null, 4)}`);
-    const cancelOrder = await users[1].cancelOrder(order);
-    await cancelOrder.waitTxInBlock();
-    console.log('order cancelled successfully');
-  } catch (err) {
-    console.log(err);
-  } finally {
-    const repayLoan = await users[1].repayLoan({
-      loanId,
-      loan: {
-        ...loan,
-        contractStartTime: loan.startTime,
-      },
-    });
-    await repayLoan.waitTxInBlock();
-    console.log('Repaid');
-  }
-};
+const SECONDS_PER_DAY = 86_400n;
 
+/**
+ * Publishes a bid and cancels it. `cancelOrders` cancels without a transaction
+ * the orders it can, and sends one onchain for the rest, such as listings.
+ */
 async function main() {
-  try {
-    await setAllowances();
-    await cancelOrder();
-  } catch (e) {
-    console.log('Error:');
-    console.log(e);
-  }
+  const bidder = users[0];
+  const now = BigInt(Math.floor(Date.now() / 1_000));
+
+  await approveToken(bidder, SEAPORT_CONTRACT_ADDRESS);
+  const bid = await bidder.makeOrder({
+    contractAddress: testNftCollateralAddress,
+    tokenId: testTokenId,
+    currencyAddress: testCurrency,
+    price: parseEther('1'),
+    startTime: now,
+    expirationTime: now + SECONDS_PER_DAY,
+    isAsk: false,
+  });
+  console.log(`bid ${bid.id} published`);
+
+  const { offChainOrderIds, transactions } = await bidder.cancelOrders({
+    orderIds: [Number(bid.id)],
+  });
+  for (const transaction of transactions) await transaction.waitTxInBlock();
+  console.log(
+    `${offChainOrderIds.length} orders cancelled without gas, ${transactions.length} cancel transactions mined`,
+  );
 }
 
 main();

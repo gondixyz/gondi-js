@@ -333,11 +333,13 @@ export class Api {
         nftCollateralAddress: node.nft.collection?.contractData?.contractAddress,
         borrower: node.borrowerAddress,
         startTime: BigInt(Math.floor(node.startTime.getTime() / 1_000)),
+        contractStartTime: BigInt(Math.floor(node.contractStartTime.getTime() / 1_000)),
         source: node.sources.map((source) => ({
           ...source,
           lender: getAddress(source.lenderAddress),
           loanId: BigInt(source.loanId),
           startTime: BigInt(Math.floor(source.startTime.getTime() / 1_000)),
+          floor: source.seniorPrincipalAmount ?? 0n,
         })),
       };
     });

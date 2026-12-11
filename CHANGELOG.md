@@ -1,3 +1,45 @@
+# Bug Fixes 0.68.1
+
+## Important
+
+A plain `npm install gondi` works again: 0.68.0 failed with `husky: not found` unless scripts were disabled. Loans listed by `gondi.loans()` can be repaid again when they were renegotiated or have several tranches. Existing calls keep working.
+
+## Table of Contents
+
+- [Install without scripts](#install-without-scripts)
+- [Repay renegotiated and multi-tranche loans](#repay-renegotiated-and-multi-tranche-loans)
+- [License file](#license-file)
+
+## Install without scripts
+
+**Description:**
+
+- FIX: the package no longer runs a script when it is installed, so `npm install gondi` needs no `--ignore-scripts`.
+
+**Migration Steps:**
+
+- None.
+
+## Repay renegotiated and multi-tranche loans
+
+**Description:**
+
+- FIX: `gondi.loans()` returns each loan's `contractStartTime` and the `floor` of each of its `source` entries. Passing a listed loan to `gondi.repayLoan` used to revert with `InvalidLoanError` when the loan was renegotiated or had several tranches.
+
+**Migration Steps:**
+
+- None. Code that set `contractStartTime` on a loan from `gondi.loans()`, such as `{ ...loan, contractStartTime: loan.startTime }`, should stop: it overrides the right value.
+
+## License file
+
+**Description:**
+
+- NEW: the package ships its MIT license as a `LICENSE` file.
+
+**Migration Steps:**
+
+- None.
+
 # New Features 0.68.0
 
 ## Important
