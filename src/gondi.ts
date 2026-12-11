@@ -645,6 +645,26 @@ export class Gondi {
   }
 
   /**
+   * Lists each of `orders` on OpenSea only, with no GONDI ask behind it: one signature covers the
+   * OpenSea listings alone and no GONDI order is stored. Public asks on Ethereum only; the owner
+   * must have approved OpenSea's conduit for each collection. Each listing comes back `PENDING`
+   * with its own `id`: follow it with `openSeaListingResults([], ids)`, and sign a failed one again
+   * with `relistOrdersOnOpenSea([], ids)`.
+   *
+   * IMPLEMENTATION NOTE: this is `publishBulkOrdersForNfts` with `listOnOpenSea` and
+   * `onlyOnOpenSea` set, as the API's `BulkNFTOrdersInput.onlyOnOpenSea` documents it: the API
+   * refuses a batch that holds a bid, a private ask or another chain.
+   */
+  async makeOrdersOnlyOnOpenSea(orders: SingleNftOrderInput[]) {
+    const { openSeaListings } = await this.publishBulkOrders({
+      orders,
+      listOnOpenSea: true,
+      onlyOnOpenSea: true,
+    });
+    return openSeaListings;
+  }
+
+  /**
    * Signs again the OpenSea listings of the wallet's asks `orderIds` that failed, for example
    * because OpenSea's fees for the collection changed after `makeOrdersOnOpenSea` signed them
    * (`failureReason: TERMS_CHANGED`). The GONDI asks are not touched: same orders, same ids. Each
@@ -655,7 +675,9 @@ export class Gondi {
    * collection, is left out of the signature and returned as `FAILED` with its `error`; when none
    * can be, the wallet is not asked to sign.
    *
-   * @param orderIds The ids of the GONDI asks whose OpenSea listing is `FAILED`, 1 to 50.
+   * @param orderIds The ids of the GONDI asks whose OpenSea listing is `FAILED`.
+   * @param ids The ids of the failed listings signed by `makeOrdersOnlyOnOpenSea`, which have no
+   * order id. `orderIds` and `ids` together are 1 to 50.
    * @returns One entry per order: `PENDING` once its newly signed listing waits to be posted to
    * OpenSea, or `FAILED` with the `error`. Follow the pending ones with `openSeaListingResults`.
    * @throws {RelistOnOpenSeaError} When the API refuses the whole call: an order has no failed
@@ -664,15 +686,18 @@ export class Gondi {
    * bounded number of times). Any other failure, such as the wallet rejecting the signature, is
    * thrown as it is.
    */
-  async relistOrdersOnOpenSea(orderIds: number[]): Promise<model.OpenSeaListingResult[]> {
+  async relistOrdersOnOpenSea(
+    orderIds: number[],
+    ids: number[] = [],
+  ): Promise<model.OpenSeaListingResult[]> {
     try {
-      let response = await this.apiClient.relistOpenSeaListings({ orderIds });
+      let response = await this.apiClient.relistOpenSeaListings({ orderIds, ids });
 
       if (response.__typename === 'SignatureRequest') {
         const signature = await this.wallet.signTypedData(
           response.typedData as TypedDataDefinition,
         );
-        response = await this.apiClient.relistOpenSeaListings({ orderIds, signature });
+        response = await this.apiClient.relistOpenSeaListings({ orderIds, ids, signature });
       }
 
       if (response.__typename !== 'RelistOpenSeaListingsResult')
@@ -685,13 +710,17 @@ export class Gondi {
   }
 
   /**
-   * What became of the OpenSea listing of each of the wallet's asks among `orderIds`, as signed
-   * by `makeOrdersOnOpenSea` or `relistOrdersOnOpenSea`: `PENDING` until it is `POSTED` to
-   * OpenSea or `FAILED`, then with its `error` and, when the caller can act on it, its
-   * `failureReason`. An order with no OpenSea listing has no entry.
+   * What became of OpenSea listings: those of the wallet's asks among `orderIds`, as signed by
+   * `makeOrdersOnOpenSea` or `relistOrdersOnOpenSea`, and those among `ids`, the listings'
+   * own ids, which also name one signed by `makeOrdersOnlyOnOpenSea`. `PENDING` until it is
+   * `POSTED` to OpenSea or `FAILED`, then with its `error` and, when the caller can act on it, its
+   * `failureReason`. One with no OpenSea listing has no entry.
    */
-  async openSeaListingResults(orderIds: number[]): Promise<model.OpenSeaListingResult[]> {
-    return this.apiClient.listOpenSeaListingResults({ orderIds });
+  async openSeaListingResults(
+    orderIds: number[],
+    ids: number[] = [],
+  ): Promise<model.OpenSeaListingResult[]> {
+    return this.apiClient.listOpenSeaListingResults({ orderIds, ids });
   }
 
   /**

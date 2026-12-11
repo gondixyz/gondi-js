@@ -1,5 +1,6 @@
-query listOpenSeaListingResults($orderIds: [Int64!]!) {
-  result: listOpenSeaListingResults(orderIds: $orderIds) {
+query listOpenSeaListingResults($orderIds: [Int64!], $ids: [Int64!]) {
+  result: listOpenSeaListingResults(orderIds: $orderIds, ids: $ids) {
+    id
     contractAddress
     tokenId
     orderHash

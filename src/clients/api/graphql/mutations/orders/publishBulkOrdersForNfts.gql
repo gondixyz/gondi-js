@@ -31,6 +31,7 @@ mutation publishBulkOrders($bulkInput: BulkNFTOrdersInput!) {
         evmOrder
       }
       openSeaListings {
+        id
         contractAddress
         tokenId
         orderHash

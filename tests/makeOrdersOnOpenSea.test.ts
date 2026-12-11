@@ -91,3 +91,18 @@ describe('makeOrders', () => {
     expect(publishBulkOrders.mock.calls[0]).toEqual([{ orders: ORDERS }]);
   });
 });
+
+describe('makeOrdersOnlyOnOpenSea', () => {
+  test('asks for OpenSea only on both calls, so no GONDI ask is stored', async () => {
+    await gondi.makeOrdersOnlyOnOpenSea(ORDERS);
+
+    expect(publishBulkOrders.mock.calls).toEqual([
+      [{ orders: ORDERS, listOnOpenSea: true, onlyOnOpenSea: true }],
+      [{ orders: ORDERS, listOnOpenSea: true, onlyOnOpenSea: true, signature: SIGNATURE }],
+    ]);
+  });
+
+  test('returns the OpenSea listings, the only thing it publishes', async () => {
+    expect(await gondi.makeOrdersOnlyOnOpenSea(ORDERS)).toEqual(OPEN_SEA_LISTINGS);
+  });
+});

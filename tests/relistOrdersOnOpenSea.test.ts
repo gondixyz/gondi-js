@@ -42,8 +42,19 @@ describe('relistOrdersOnOpenSea', () => {
 
     expect(signTypedData.mock.calls).toEqual([[TYPED_DATA]]);
     expect(relistOpenSeaListings.mock.calls).toEqual([
-      [{ orderIds: ORDER_IDS }],
-      [{ orderIds: ORDER_IDS, signature: SIGNATURE }],
+      [{ orderIds: ORDER_IDS, ids: [] }],
+      [{ orderIds: ORDER_IDS, ids: [], signature: SIGNATURE }],
+    ]);
+  });
+
+  test('also relists the listings named by their own ids, on both calls', async () => {
+    relistOpenSeaListings.mockResolvedValueOnce(SIGNATURE_REQUEST).mockResolvedValueOnce(RELISTED);
+
+    await gondi.relistOrdersOnOpenSea([], [11]);
+
+    expect(relistOpenSeaListings.mock.calls).toEqual([
+      [{ orderIds: [], ids: [11] }],
+      [{ orderIds: [], ids: [11], signature: SIGNATURE }],
     ]);
   });
 
@@ -93,6 +104,14 @@ describe('openSeaListingResults', () => {
     listOpenSeaListingResults.mockResolvedValueOnce([PENDING]);
 
     expect(await gondi.openSeaListingResults(ORDER_IDS)).toEqual([PENDING] as never);
-    expect(listOpenSeaListingResults.mock.calls).toEqual([[{ orderIds: ORDER_IDS }]]);
+    expect(listOpenSeaListingResults.mock.calls).toEqual([[{ orderIds: ORDER_IDS, ids: [] }]]);
+  });
+
+  test('also asks for the listings named by their own ids', async () => {
+    listOpenSeaListingResults.mockResolvedValueOnce([PENDING]);
+
+    await gondi.openSeaListingResults([], [7]);
+
+    expect(listOpenSeaListingResults.mock.calls).toEqual([[{ orderIds: [], ids: [7] }]]);
   });
 });
