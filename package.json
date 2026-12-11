@@ -1,6 +1,7 @@
 {
   "name": "gondi",
-  "version": "0.68.0",
+  "version": "0.68.1",
+  "description": "TypeScript SDK for GONDI, the NFT marketplace with built-in lending: bid on, list and sell NFTs, and borrow or lend against them",
   "license": "MIT",
   "type": "module",
   "main": "dist/index.mjs",
@@ -25,10 +26,7 @@
     "fmt": "prettier --config .prettierrc --ignore-path .prettierignore --write .",
     "test": "bun test tests/",
     "gql:types": "tsx --env-file=.env codegen.ts",
-    "prepare": "husky install",
-    "postinstall": "husky install",
-    "prepack": "pinst --disable",
-    "postpack": "pinst --enable"
+    "prepare": "husky install"
   },
   "repository": {
     "type": "git",
@@ -37,6 +35,9 @@
   "homepage": "https://gondixyz.github.io/gondi-js",
   "keywords": [
     "nft",
+    "nft-marketplace",
+    "nft-trading",
+    "seaport",
     "nft-lending",
     "nft-loans",
     "defi",
@@ -69,7 +70,6 @@
     "graphql-codegen": "^0.4.0",
     "husky": "^8.0.3",
     "jest": "^29.6.2",
-    "pinst": "^3.0.0",
     "prettier": "3.2.0",
     "siwe": "^2.1.4",
     "ts-jest": "^29.0.0",

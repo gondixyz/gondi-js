@@ -37,11 +37,8 @@ export const loanToMslLoan = (loan: LoanToMslLoanType) => {
   }
   let source;
   if ('source' in loan) {
-    // Filling floor in sources to match types, but it's unused by V1/V2
-    source = loan.source.map((s) => ({
-      ...s,
-      floor: 0n,
-    }));
+    // Only V1/V2 sources lack a floor, and their contracts don't use it; the zero is for the types.
+    source = loan.source.map((tranche) => ({ floor: 0n, ...tranche }));
   } else {
     source = loan.tranche;
   }

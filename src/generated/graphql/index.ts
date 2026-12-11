@@ -10087,6 +10087,7 @@ export type ListLoansQuery = {
         borrowerAddress: Address;
         principalAddress: Address;
         startTime: Date;
+        contractStartTime: Date;
         duration: bigint;
         status: string;
         offerIds: Array<string>;
@@ -10134,6 +10135,7 @@ export type ListLoansQuery = {
           accruedInterest: bigint;
           aprBps: bigint;
           startTime: Date;
+          seniorPrincipalAmount?: bigint | null;
         }>;
       };
     }>;
@@ -21361,6 +21363,7 @@ export const ListLoansDocument = gql`
           borrowerAddress
           principalAddress
           startTime
+          contractStartTime
           duration
           status
           offerIds
@@ -21409,6 +21412,7 @@ export const ListLoansDocument = gql`
             accruedInterest
             aprBps
             startTime
+            seniorPrincipalAmount
           }
         }
       }

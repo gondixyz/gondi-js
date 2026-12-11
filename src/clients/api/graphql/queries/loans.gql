@@ -38,6 +38,7 @@ query listLoans(
         borrowerAddress
         principalAddress
         startTime
+        contractStartTime
         duration
         status
         offerIds
@@ -88,6 +89,7 @@ query listLoans(
           accruedInterest
           aprBps
           startTime
+          seniorPrincipalAmount
         }
       }
     }
