@@ -1,0 +1,40 @@
+subscription activityListings(
+  $marketplaces: [MarketPlaceType!]
+  $collections: [Int!]
+  $blockchains: [BlockchainEnum!]
+  $artists: [Int!]
+) {
+  activityUpdates(
+    eventTypes: [SALE_LISTING]
+    marketplaces: $marketplaces
+    collections: $collections
+    blockchains: $blockchains
+    artists: $artists
+  ) {
+    event {
+      __typename
+      ... on Order {
+        id
+        createdDate
+        price
+        currency {
+          address
+          symbol
+          decimals
+        }
+        maker
+        marketPlace
+      }
+      ... on SingleNFTOrder {
+        nft {
+          ...StreamNftInfo
+        }
+      }
+      ... on SellAndRepayOrder {
+        nft {
+          ...StreamNftInfo
+        }
+      }
+    }
+  }
+}

@@ -7,7 +7,7 @@ import {
 } from '@apollo/client/core/index.js';
 import { gql } from 'graphql-tag';
 
-import { apiDomain } from '@/clients/api';
+import { apiDomain } from '@/clients/api/domain';
 import { buildSiweMessage } from '@/clients/api/siwe';
 import { Wallet } from '@/clients/contracts';
 

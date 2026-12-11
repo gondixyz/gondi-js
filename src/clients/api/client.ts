@@ -8,12 +8,12 @@ import { setContext } from '@apollo/client/link/context/index.js';
 import { withScalars } from 'apollo-link-scalars';
 import { buildSchema } from 'graphql';
 
-import { lendingApiDomain } from '@/clients/api';
 import { Credential, SessionToken } from '@/clients/api/auth';
+import { apiDomain } from '@/clients/api/domain';
 import { Wallet } from '@/clients/contracts';
 import lendingSchemaText from '@/generated/graphql/lending-schema.graphql';
 
-const apiUrl = () => `${lendingApiDomain()}/lending/graphql`;
+const apiUrl = () => `${apiDomain()}/lending/graphql`;
 const lendingSchema = buildSchema(lendingSchemaText);
 
 Object.assign(BigInt.prototype, {

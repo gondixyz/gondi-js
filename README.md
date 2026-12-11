@@ -12,6 +12,7 @@ Guides and the API reference are at [docs.gondi.xyz](https://docs.gondi.xyz); ev
 - [Headless lender (scripts and AI agents)](#headless-lender-scripts-and-ai-agents)
 - [Supported chains and currencies](#supported-chains-and-currencies)
 - [Reading lending data](#reading-lending-data)
+- [Streaming listings and sales](#streaming-listings-and-sales)
 - [Risks](#risks)
 - [Examples](#examples)
 - [Need help migrating between versions? Check our Changelog!](./CHANGELOG.md)
@@ -230,6 +231,32 @@ The SDK picks the contracts from the wallet's chain. Amounts are in the currency
 Lending data is public: the GraphQL API at https://api.gondi.xyz/graphql answers reads without
 authentication and supports introspection, so any GraphQL client can explore the schema and query
 collections, offers and loans directly.
+
+## Streaming listings and sales
+
+`gondi/stream` pushes new listings and sales as they happen, over a websocket, without signing in.
+It loads neither viem nor Apollo, and ships as both an ES module and CommonJS.
+
+```typescript
+import WebSocket from 'ws'; // only on Node.js before 22, which has no global WebSocket
+import { GondiStreamClient } from 'gondi/stream';
+
+const stream = new GondiStreamClient({ webSocketImpl: WebSocket });
+
+stream.onListing({}, (listing) => {
+  console.log(listing.nft.url, listing.price, listing.currency.symbol);
+});
+stream.onSale({ collections: [2487] }, (sale) => {
+  console.log(sale.nft.url, sale.price, sale.buyer);
+});
+```
+
+Each call takes optional filters (`marketplaces`, `collections`, `blockchains`, `artists`) and
+returns a function that stops it; `stream.disconnect()` stops everything. By default both stream
+what happens on GONDI's own marketplace (`marketplaces: ['NATIVE']`). The client reconnects on its
+own and reports it through `onConnected({ reconnected })`, `onClosed` and `onError`. Events that
+happen while it is disconnected are not replayed: read them with the GraphQL API's `listEvents` if
+you need them. See [`examples/streamListings.ts`](./examples/streamListings.ts).
 
 ## Risks
 
