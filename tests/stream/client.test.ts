@@ -171,6 +171,61 @@ describe('GondiStreamClient', () => {
     });
   });
 
+  it.each([
+    [
+      'listings',
+      (stream: GondiStreamClient) => stream.onListing({ slugs: ['argonauts'] }, () => undefined),
+    ],
+    [
+      'sales',
+      (stream: GondiStreamClient) => stream.onSale({ slugs: ['argonauts'] }, () => undefined),
+    ],
+  ])('passes collection slugs to the %s subscription', async (_name, subscribe) => {
+    const started = startServer();
+    server = started.server;
+    client = new GondiStreamClient({ url: started.url });
+    subscribe(client);
+    await waitFor(() => started.subscriptionArguments.length === 1);
+
+    expect(started.subscriptionArguments[0]).toMatchObject({ slugs: ['argonauts'] });
+  });
+
+  it('reports a slug the server rejects to onError', async () => {
+    const rejecting = Bun.serve({
+      port: 0,
+      fetch(request, bunServer) {
+        if (!handleProtocols(request.headers.get('sec-websocket-protocol') || ''))
+          return new Response('Bad Request', { status: 400 });
+        bunServer.upgrade(request);
+        return new Response();
+      },
+      websocket: makeHandler({
+        schema,
+        roots: {
+          subscription: {
+            activityUpdates: async function* () {
+              yield {
+                activityUpdates: () => {
+                  throw new Error('Unknown collection slug: argonuts');
+                },
+              };
+            },
+          },
+        },
+      }),
+    });
+    server = rejecting;
+    const errors: unknown[] = [];
+    client = new GondiStreamClient({
+      url: `ws://localhost:${rejecting.port}/graphql`,
+      onError: (error) => errors.push(error),
+    });
+    client.onSale({ slugs: ['argonuts'] }, () => undefined);
+
+    await waitFor(() => errors.length > 0);
+    expect(String(errors[0])).toContain('Unknown collection slug');
+  });
+
   it('delivers parsed sales', async () => {
     const started = startServer();
     server = started.server;

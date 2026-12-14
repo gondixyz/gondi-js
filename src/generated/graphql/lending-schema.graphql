@@ -7644,6 +7644,10 @@ type Query {
     fromTimestamp: Int = null
     nfts: [Int!] = null
     priceUsd: Interval = null
+    """
+    Collections named by slug, as in gondi.xyz/collections/<slug>, alongside or instead of their ids: a collection named either way matches. A slug that names no collection fails the request.
+    """
+    slugs: [String!] = null
     toTimestamp: Int = null
     traits: [Int!] = null
     users: [Address!] = null
@@ -8035,6 +8039,10 @@ type Query {
     """
     orderTypes: [CollectionOrderType!] = null
     side: OrderSide = null
+    """
+    Collections named by slug, as in gondi.xyz/collections/<slug>, alongside or instead of their ids: a collection named either way matches. A slug that names no collection fails the request.
+    """
+    slugs: [String!] = null
     sortBy: [OrderSortInput!] = null
 
     """
@@ -8150,6 +8158,10 @@ type Query {
     Only sales whose price is within these USD bounds, converted with current rates as listEvents(priceUsd) does.
     """
     priceUsd: Interval = null
+    """
+    Collections named by slug, as in gondi.xyz/collections/<slug>, alongside or instead of their ids: a collection named either way matches. A slug that names no collection fails the request.
+    """
+    slugs: [String!] = null
     sortBy: [SalesSortInput!] = null
     toTimestamp: Int = null
     traits: [Int!] = null
@@ -9518,6 +9530,10 @@ type Subscription {
     """
     offerCancellations: Boolean = null
     priceUsd: Interval = null
+    """
+    Collections named by slug, as in gondi.xyz/collections/<slug>, alongside or instead of their ids: a collection named either way matches. A slug that names no collection fails the request.
+    """
+    slugs: [String!] = null
     users: [Address!] = null
 
     """
@@ -9539,6 +9555,10 @@ type Subscription {
     collections: [Int!] = null
     marketplaces: [MarketPlaceType!] = null
     nftIds: [Int!] = null
+    """
+    Collections named by slug, as in gondi.xyz/collections/<slug>, alongside or instead of their ids: a collection named either way matches. A slug that names no collection fails the request.
+    """
+    slugs: [String!] = null
   ): SaleListingUpdate!
 }
 

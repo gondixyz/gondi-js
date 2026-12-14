@@ -7152,6 +7152,7 @@ export type QueryListEventsArgs = {
   fromTimestamp?: InputMaybe<Scalars['Int']>;
   nfts?: InputMaybe<Array<Scalars['Int']>>;
   priceUsd?: InputMaybe<Interval>;
+  slugs?: InputMaybe<Array<Scalars['String']>>;
   toTimestamp?: InputMaybe<Scalars['Int']>;
   traits?: InputMaybe<Array<Scalars['Int']>>;
   users?: InputMaybe<Array<Scalars['Address']>>;
@@ -7415,6 +7416,7 @@ export type QueryListOrdersV2Args = {
   onlyInvalid?: InputMaybe<Scalars['Boolean']>;
   orderTypes?: InputMaybe<Array<CollectionOrderType>>;
   side?: InputMaybe<OrderSide>;
+  slugs?: InputMaybe<Array<Scalars['String']>>;
   sortBy?: InputMaybe<Array<OrderSortInput>>;
   statuses?: InputMaybe<Array<OrderStatusType>>;
   stealth?: InputMaybe<Scalars['Boolean']>;
@@ -7514,6 +7516,7 @@ export type QueryListSalesArgs = {
   fromTimestamp?: InputMaybe<Scalars['Int']>;
   nfts?: InputMaybe<Array<Scalars['Int']>>;
   priceUsd?: InputMaybe<Interval>;
+  slugs?: InputMaybe<Array<Scalars['String']>>;
   sortBy?: InputMaybe<Array<SalesSortInput>>;
   toTimestamp?: InputMaybe<Scalars['Int']>;
   traits?: InputMaybe<Array<Scalars['Int']>>;
@@ -8739,6 +8742,7 @@ export type SubscriptionActivityUpdatesArgs = {
   nfts?: InputMaybe<Array<Scalars['Int']>>;
   offerCancellations?: InputMaybe<Scalars['Boolean']>;
   priceUsd?: InputMaybe<Interval>;
+  slugs?: InputMaybe<Array<Scalars['String']>>;
   users?: InputMaybe<Array<Scalars['Address']>>;
   usersSide?: EventSide;
 };
@@ -8755,6 +8759,7 @@ export type SubscriptionSaleListingUpdatesArgs = {
   collections?: InputMaybe<Array<Scalars['Int']>>;
   marketplaces?: InputMaybe<Array<MarketPlaceType>>;
   nftIds?: InputMaybe<Array<Scalars['Int']>>;
+  slugs?: InputMaybe<Array<Scalars['String']>>;
 };
 
 export type SwapQuote = {
@@ -11506,6 +11511,7 @@ export type ListOpenSeaListingResultsQuery = {
 export type ListOrdersQueryVariables = Exact<{
   side?: InputMaybe<OrderSide>;
   collectionIds?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  slugs?: InputMaybe<Array<Scalars['String']> | Scalars['String']>;
   traitIds?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
   nfts?: InputMaybe<Array<OrderForNft> | OrderForNft>;
   maker?: InputMaybe<Array<Scalars['Address']> | Scalars['Address']>;
@@ -11736,6 +11742,7 @@ export type PreviewRenegotiationCompetitionQuery = {
 export type ActivityListingsSubscriptionVariables = Exact<{
   marketplaces?: InputMaybe<Array<MarketPlaceType> | MarketPlaceType>;
   collections?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  slugs?: InputMaybe<Array<Scalars['String']> | Scalars['String']>;
   blockchains?: InputMaybe<Array<BlockchainEnum> | BlockchainEnum>;
   artists?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
 }>;
@@ -11878,6 +11885,7 @@ export type ActivityListingsSubscription = {
 export type ActivitySalesSubscriptionVariables = Exact<{
   marketplaces?: InputMaybe<Array<MarketPlaceType> | MarketPlaceType>;
   collections?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  slugs?: InputMaybe<Array<Scalars['String']> | Scalars['String']>;
   blockchains?: InputMaybe<Array<BlockchainEnum> | BlockchainEnum>;
   artists?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
 }>;
@@ -23370,6 +23378,7 @@ export const ListOrdersDocument = gql`
   query listOrders(
     $side: OrderSide
     $collectionIds: [Int!]
+    $slugs: [String!]
     $traitIds: [Int!]
     $nfts: [OrderForNft!]
     $maker: [Address!]
@@ -23385,6 +23394,7 @@ export const ListOrdersDocument = gql`
     result: listOrdersV2(
       side: $side
       collectionIds: $collectionIds
+      slugs: $slugs
       traitIds: $traitIds
       nfts: $nfts
       maker: $maker
@@ -23460,6 +23470,7 @@ export const ActivityListingsDocument = gql`
   subscription activityListings(
     $marketplaces: [MarketPlaceType!]
     $collections: [Int!]
+    $slugs: [String!]
     $blockchains: [BlockchainEnum!]
     $artists: [Int!]
   ) {
@@ -23467,6 +23478,7 @@ export const ActivityListingsDocument = gql`
       eventTypes: [SALE_LISTING]
       marketplaces: $marketplaces
       collections: $collections
+      slugs: $slugs
       blockchains: $blockchains
       artists: $artists
     ) {
@@ -23503,6 +23515,7 @@ export const ActivitySalesDocument = gql`
   subscription activitySales(
     $marketplaces: [MarketPlaceType!]
     $collections: [Int!]
+    $slugs: [String!]
     $blockchains: [BlockchainEnum!]
     $artists: [Int!]
   ) {
@@ -23510,6 +23523,7 @@ export const ActivitySalesDocument = gql`
       eventTypes: [SALE]
       marketplaces: $marketplaces
       collections: $collections
+      slugs: $slugs
       blockchains: $blockchains
       artists: $artists
     ) {

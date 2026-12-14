@@ -1762,18 +1762,19 @@ export class Gondi {
    * Lists trade orders — bids and listings — across the marketplaces GONDI indexes, newest first
    * unless `sortBy` says otherwise. Only active orders unless `statuses` is given.
    *
-   * At least one of `collections`, `traits`, `nfts` or `makers` is required: the API refuses a
+   * At least one of `collections`, `slugs`, `traits`, `nfts` or `makers` is required: the API refuses a
    * read of orders that nothing scopes, since it would sort every order GONDI indexes.
    *
    * The API answers this read without a session, but like every call on `Gondi` it signs the
    * wallet in first. The GONDI market maker reads the same data through its own sign-in-free client.
    *
    * @returns One page of orders, with the cursor of the next one.
-   * @throws Error when none of `collections`, `traits`, `nfts` or `makers` is given.
+   * @throws Error when none of `collections`, `slugs`, `traits`, `nfts` or `makers` is given.
    */
   async orders({
     side,
     collections,
+    slugs,
     traits,
     nfts,
     makers,
@@ -1786,12 +1787,13 @@ export class Gondi {
     limit = 20,
     cursor,
   }: model.ListOrdersProps) {
-    if (![collections, traits, nfts, makers].some((scope) => scope?.length)) {
-      throw new Error('orders needs collections, traits, nfts or makers');
+    if (![collections, slugs, traits, nfts, makers].some((scope) => scope?.length)) {
+      throw new Error('orders needs collections, slugs, traits, nfts or makers');
     }
     return this.apiClient.listOrders({
       side,
       collectionIds: collections,
+      slugs,
       traitIds: traits,
       nfts,
       maker: makers,

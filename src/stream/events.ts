@@ -18,6 +18,12 @@ export interface StreamFilters {
   marketplaces?: `${MarketPlaceType}`[];
   /** GONDI collection ids, as `getCollectionBySlug` returns them. */
   collections?: number[];
+  /**
+   * Collection slugs, as in `gondi.xyz/collections/<slug>`: alongside or instead of `collections`,
+   * and a collection named either way matches. An unknown slug fails each attempt: the client
+   * reports it to `onError` and tries again every 30 seconds until you unsubscribe.
+   */
+  slugs?: string[];
   /** Chains the NFT lives on. */
   blockchains?: `${BlockchainEnum}`[];
   /** GONDI artist ids: work linked to the artist directly or through its collection. */
