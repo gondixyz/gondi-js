@@ -30,3 +30,15 @@ export { FULFILLED, REJECTED } from '@/utils/promises';
 export type { BidWithLoanAcceptance, BidWithLoanInput } from '@/utils/bidWithLoan';
 export type { BuyWithLoanInput, BuyWithLoanQuote } from '@/utils/buyWithLoan';
 export type { LoanOfferPublicationInput } from '@/generated/graphql';
+
+export { SeaDrop } from '@/clients/contracts/SeaDrop';
+export { SeaDropCloneFactory } from '@/clients/contracts/SeaDropCloneFactory';
+export { SeaDropCollection } from '@/clients/contracts/SeaDropCollection';
+export { seaDropAllowListLeaf } from '@/utils/seaDrop';
+export type {
+  SeaDropAllowListData,
+  SeaDropConfiguration,
+  SeaDropMintParams,
+  SeaDropPublicDrop,
+  SeaDropRoyaltyInfo,
+} from '@/utils/seaDrop';

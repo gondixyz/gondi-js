@@ -1,3 +1,168 @@
+# New Features 0.75.0
+
+## Important
+
+The stream client can now follow public native offers, and what happens to native listings and offers after they are published. Existing calls keep working.
+
+## Table of Contents
+
+- [Stream native offers and order updates](#stream-native-offers-and-order-updates)
+
+## Stream native offers and order updates
+
+**Description:**
+
+- NEW: `onOrderCreated`, `onOrderInvalidate`, `onOrderRevalidate`, `onOrderCancelled` and `onOrderExecuted` on `GondiStreamClient` follow the public listings and offers on GONDI's own marketplace. Each update carries the order: its id and hash (`originalId`), type, collection, contract and token, price, fees, currency, maker, dates, executions, signature and Seaport parameters. A cancelled order can come without the last two.
+- NEW: `onOffer` delivers new NFT, collection and trait offers with what they target.
+- NEW: `expiration` on the listings `onListing` delivers. No update announces an expiry.
+
+```typescript
+stream.onOrderCreated(filters, (order) => book.set(order.originalId, order));
+stream.onOrderCancelled(filters, (order) => book.delete(order.originalId));
+```
+
+# New Features 0.74.0
+
+## Important
+
+A seller can spend a Gondi Ticket when accepting a bid. Existing calls keep working.
+
+## Table of Contents
+
+- [Sell with a Gondi Ticket](#sell-with-a-gondi-ticket)
+
+## Sell with a Gondi Ticket
+
+**Description:**
+
+- NEW: `useFeeFreeTicket` option on `sellNft({ order, nft, useFeeFreeTicket })`, default `false`. When `true`, the sale spends one of the seller's Gondi Tickets: GONDI pays its own fee on the bid, so the seller receives the bid without that fee (other fees and creator royalties still apply). The API refuses with `FEE_FREE_TICKET_NOT_USABLE` when the bid takes no ticket, never selling at full fee instead.
+
+```typescript
+await gondi.sellNft({ order, nft, useFeeFreeTicket: true });
+```
+
+# New Features 0.73.0
+
+## Important
+
+The SDK can now send a GONDI API key with its API requests. Existing calls keep working.
+
+## Table of Contents
+
+- [API key](#api-key)
+
+## API key
+
+**Description:**
+
+- NEW: `apiKey` option on `new Gondi({ ... })` and `Gondi.create({ ... })`. When set, every request the SDK's own API client sends carries it in the `x-api-key` header, so the API counts those requests against the key's own rate limit instead of the caller's IP. The API answers 401 to a key it does not know or has revoked.
+- The option is ignored when you pass your own `apiClient`; add the header to that client instead.
+
+```typescript
+const gondi = new Gondi({ wallet, apiKey: process.env.GONDI_API_KEY });
+```
+
+# New Features 0.72.0
+
+## Important
+
+The SDK can now create, configure and mint from OpenSea SeaDrop v1 ERC-721 collections, on Ethereum mainnet and Sepolia. Bots and integrations can also place up to 10 item bids at once that also bid on OpenSea. Existing calls keep working.
+
+## Table of Contents
+
+- [SeaDrop v1 clients](#seadrop-v1-clients)
+- [Allowlist leaves](#allowlist-leaves)
+- [Sepolia in the address book](#sepolia-in-the-address-book)
+- [Bulk bids on OpenSea](#bulk-bids-on-opensea)
+
+## SeaDrop v1 clients
+
+**Description:**
+
+- NEW: `SeaDropCloneFactory`, with `createClone({ name, symbol, salt? })`. It creates a collection the sender owns; `waitTxInBlock()` resolves with `collectionContractAddress`. The factory derives the collection's address from the salt alone and a salt works once, so the default is 32 random bytes.
+- NEW: `SeaDropCollection`, the owner's side of a collection: `multiConfigure(configuration)` takes any subset of the deployed `MultiConfigureStruct` and leaves the rest unchanged, and `setMaxSupply`, `setBaseURI` (the reveal), `setRoyaltyInfo`, `updatePublicDrop`, `updateAllowList`, `updateCreatorPayoutAddress`, `updateAllowedFeeRecipient` and `updatePayer` set one thing each. Royalties are not part of `multiConfigure`: they need `setRoyaltyInfo`.
+- NEW: `SeaDrop`, with `mintPublic` and `mintAllowList`. Both send exactly `quantity` times the unit price, the only amount SeaDrop accepts, and `waitTxInBlock()` resolves with the `minter` and the `tokenIds` it received.
+- NEW: the three are exported from the package and built for the wallet's chain by `gondi.contracts.SeaDrop()`, `gondi.contracts.SeaDropCloneFactory()` and `gondi.contracts.SeaDropCollection(address)`, with the types `SeaDropConfiguration`, `SeaDropPublicDrop`, `SeaDropAllowListData`, `SeaDropMintParams` and `SeaDropRoyaltyInfo`.
+- The ABIs are the ones verified for the deployed contracts: `SeaDrop` at `0x00005EA00Ac477B1030CE78506496e8C2dE24bf5`, `ERC721SeaDropCloneFactory` at `0x008EbCCaE39d001200c3003c3225ce0A00690066`, and the collection implementation the factory clones, `ERC721SeaDropCloneable` at `0x09a26fC8FCEF18192E267D7A6da9dFb4be81Dd6A`.
+
+```typescript
+const factory = gondi.contracts.SeaDropCloneFactory();
+const { collectionContractAddress } = await(
+  await factory.createClone({ name: 'My Drop', symbol: 'DROP' }),
+).waitTxInBlock();
+
+const collection = gondi.contracts.SeaDropCollection(collectionContractAddress);
+await(
+  await collection.multiConfigure({
+    maxSupply: 1000n,
+    baseURI: 'ipfs://placeholder',
+    publicDrop,
+    creatorPayoutAddress,
+    allowedFeeRecipients: [feeRecipient],
+  }),
+).waitTxInBlock();
+
+const { tokenIds } = await(
+  await gondi.contracts.SeaDrop().mintPublic({
+    collectionContractAddress,
+    feeRecipient,
+    quantity: 2n,
+    mintPrice: publicDrop.mintPrice,
+  }),
+).waitTxInBlock();
+```
+
+## Allowlist leaves
+
+**Description:**
+
+- NEW: `seaDropAllowListLeaf(minter, mintParams)` returns the leaf SeaDrop rebuilds in `mintAllowList`, `keccak256(abi.encode(minter, mintParams))`. A collection's allowlist root is the Merkle root of these leaves, hashed in sorted pairs.
+
+## Sepolia in the address book
+
+**Description:**
+
+- ENHANCEMENT: the address book knows Sepolia, with SeaDrop, its clone factory and Seaport. Sepolia has no GONDI lending deployment, so every lending address there is the zero address, as on any chain where a contract is not deployed.
+- ENHANCEMENT: on a local fork, `GONDI_SEA_DROP` and `GONDI_SEA_DROP_CLONE_FACTORY` override the two SeaDrop addresses.
+
+## Bulk bids on OpenSea
+
+**Description:**
+
+- NEW: `gondi.makeOrdersOnOpenSea(orders)` takes up to 10 public WETH item bids at once and bids on OpenSea for each. The wallet signs the batch once, then the cancel of each OpenSea bid, which GONDI sends once that bid closes.
+
+**Migration Steps:**
+
+- None.
+
+# New Features 0.71.0
+
+## Important
+
+Listings, sales and orders can be scoped by collection slug, as in `gondi.xyz/collections/<slug>`, instead of looking up the collection's id first. Existing calls keep working.
+
+## Table of Contents
+
+- [Filter by collection slug](#filter-by-collection-slug)
+
+## Filter by collection slug
+
+**Description:**
+
+- NEW: `StreamFilters.slugs`, for `GondiStreamClient.onListing` and `onSale` from `gondi/stream`, names collections by slug, alongside or instead of `collections`; a collection named either way matches. An unknown slug fails each attempt: the client reports it to `onError` and tries again every 30 seconds until you unsubscribe.
+- NEW: `gondi.orders({ slugs })` scopes the order read by collection slug, alone or combined with `collections`, `traits`, `nfts` or `makers`. A slug that names no collection fails the request.
+
+```ts
+stream.onSale({ slugs: ['chromie-squiggle-by-snowfro'] }, (sale) =>
+  console.log(sale.nft.url, sale.price),
+);
+const page = await gondi.orders({ slugs: ['chromie-squiggle-by-snowfro'] });
+```
+
+**Migration Steps:**
+
+- None.
+
 # New Features 0.70.0
 
 ## Important

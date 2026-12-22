@@ -1,6 +1,7 @@
 subscription activityListings(
   $marketplaces: [MarketPlaceType!]
   $collections: [Int!]
+  $slugs: [String!]
   $blockchains: [BlockchainEnum!]
   $artists: [Int!]
 ) {
@@ -8,6 +9,7 @@ subscription activityListings(
     eventTypes: [SALE_LISTING]
     marketplaces: $marketplaces
     collections: $collections
+    slugs: $slugs
     blockchains: $blockchains
     artists: $artists
   ) {
@@ -16,6 +18,7 @@ subscription activityListings(
       ... on Order {
         id
         createdDate
+        expiration
         price
         currency {
           address

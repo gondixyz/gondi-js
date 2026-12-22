@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { zeroAddress } from 'viem';
-import { hyperliquid, mainnet, robinhood } from 'viem/chains';
+import { hyperliquid, mainnet, robinhood, sepolia } from 'viem/chains';
 
 import { __RETH_ADDRESS, isNativeCurrency } from '@/blockchain';
 import {
@@ -121,4 +121,29 @@ test('keeps the credit method manager in the chain deployment registry', () => {
   expect(getContracts(mainnet).MethodManager).toBe('0x4eCC15Ded6E2EB38cCE6B0bD0bb0E417813F8f09');
   expect(getContracts(hyperliquid).MethodManager).toBe(zeroAddress);
   expect(getContracts(robinhood).MethodManager).toBe(zeroAddress);
+});
+
+describe('SeaDrop deployments', () => {
+  test.each([
+    ['mainnet', mainnet],
+    ['sepolia', sepolia],
+    ['a local mainnet fork', { id: 31337 }],
+  ])('%s carries SeaDrop and its clone factory', (_name, chain) => {
+    const contracts = getContracts(chain);
+
+    expect(contracts.SeaDrop).toBe('0x00005EA00Ac477B1030CE78506496e8C2dE24bf5');
+    expect(contracts.SeaDropCloneFactory).toBe('0x008EbCCaE39d001200c3003c3225ce0A00690066');
+  });
+
+  test('chains without SeaDrop v1 carry no address', () => {
+    for (const chain of [hyperliquid, robinhood]) {
+      const contracts = getContracts(chain);
+      expect(contracts.SeaDrop).toBe(zeroAddress);
+      expect(contracts.SeaDropCloneFactory).toBe(zeroAddress);
+    }
+  });
+
+  test('sepolia carries no lending deployment', () => {
+    expect(() => getVersionFromMslAddress(sepolia, zeroAddress)).toThrow('No version found');
+  });
 });

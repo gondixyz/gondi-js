@@ -1,5 +1,5 @@
 import { Address, Chain, Hash, isAddress, zeroAddress } from 'viem';
-import { hyperliquid, mainnet, robinhood } from 'viem/chains';
+import { hyperliquid, mainnet, robinhood, sepolia } from 'viem/chains';
 
 import { entries } from '@/utils/object';
 import { areSameAddress } from '@/utils/string';
@@ -52,6 +52,8 @@ interface Contracts {
   Cryptopunks: Address;
   Cryptopunks721: Address;
   WrappedPunks: Address;
+  SeaDrop: Address;
+  SeaDropCloneFactory: Address;
 }
 
 interface ApiKeys {
@@ -70,6 +72,14 @@ const ensureAddress = (value: string | undefined): Address | null => {
   }
   return value;
 };
+
+/**
+ * OpenSea's SeaDrop v1 and the factory of its ERC-721 collections, deployed by OpenSea at the same
+ * addresses on every chain that has them
+ * (https://github.com/ProjectOpenSea/seadrop/blob/main/docs/Deployments.md).
+ */
+const SEA_DROP: Address = '0x00005EA00Ac477B1030CE78506496e8C2dE24bf5';
+const SEA_DROP_CLONE_FACTORY: Address = '0x008EbCCaE39d001200c3003c3225ce0A00690066';
 
 export const MSL_V5_TX_HASH =
   '0xb6dfcbc1661d0c0bced9591d06e964f97d41a35984704ffe61f8e062e43919c8' as Hash;
@@ -157,6 +167,9 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
       ensureAddress(process.env.CRYPTOPUNKS_721) ?? '0x000000000000003607fce1ac9e043a86675c5c2f',
     WrappedPunks:
       ensureAddress(process.env.WRAPPED_PUNKS) ?? '0xb7f7f6c52f2e2fdb1963eab30438024864c313f6',
+    SeaDrop: ensureAddress(process.env.GONDI_SEA_DROP) ?? SEA_DROP,
+    SeaDropCloneFactory:
+      ensureAddress(process.env.GONDI_SEA_DROP_CLONE_FACTORY) ?? SEA_DROP_CLONE_FACTORY,
   },
   [mainnet.id]: {
     PositionMigrator: '0xDCd85fEe491De4B1fc11CbC0Ba0e78537732f5b8',
@@ -195,6 +208,8 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
     Cryptopunks: '0xb47e3cd837ddf8e4c57f05d70ab865de6e193bbb',
     Cryptopunks721: '0x000000000000003607fce1ac9e043a86675c5c2f',
     WrappedPunks: '0xb7f7f6c52f2e2fdb1963eab30438024864c313f6',
+    SeaDrop: SEA_DROP,
+    SeaDropCloneFactory: SEA_DROP_CLONE_FACTORY,
   },
   [hyperliquid.id]: {
     PositionMigrator: zeroAddress,
@@ -233,6 +248,8 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
     Cryptopunks: zeroAddress,
     Cryptopunks721: zeroAddress,
     WrappedPunks: zeroAddress,
+    SeaDrop: zeroAddress,
+    SeaDropCloneFactory: zeroAddress,
   },
   [robinhood.id]: {
     PositionMigrator: zeroAddress,
@@ -271,6 +288,49 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
     Cryptopunks: zeroAddress,
     Cryptopunks721: zeroAddress,
     WrappedPunks: zeroAddress,
+    SeaDrop: zeroAddress,
+    SeaDropCloneFactory: zeroAddress,
+  },
+  // Sepolia has no GONDI deployment: it is listed for SeaDrop, which artist drops are tried on.
+  [sepolia.id]: {
+    PositionMigrator: zeroAddress,
+    MigratorManager: zeroAddress,
+    MethodManager: zeroAddress,
+    UniversalRouter: zeroAddress,
+    Permit2: zeroAddress,
+    UniswapQuoterV2: zeroAddress,
+    MultiSourceLoan: {
+      '1': zeroAddress,
+      '2': zeroAddress,
+      '3': zeroAddress,
+      '3.1': zeroAddress,
+      '3.2': zeroAddress,
+    },
+    AuctionLoanLiquidator: {
+      '1': zeroAddress,
+      '2': zeroAddress,
+      '3': zeroAddress,
+      '3.1': zeroAddress,
+      '3.2': zeroAddress,
+    },
+    UserVault: {
+      '2': zeroAddress,
+      '3': zeroAddress,
+    },
+    PurchaseBundler: {
+      '2': zeroAddress,
+      '3': zeroAddress,
+      '3.1': zeroAddress,
+      '3.1_PB_V2': zeroAddress,
+      '3.2': zeroAddress,
+    },
+    Seaport: '0x0000000000000068F116a894984e2DB1123eB395',
+    Aave: zeroAddress,
+    Cryptopunks: zeroAddress,
+    Cryptopunks721: zeroAddress,
+    WrappedPunks: zeroAddress,
+    SeaDrop: SEA_DROP,
+    SeaDropCloneFactory: SEA_DROP_CLONE_FACTORY,
   },
 });
 

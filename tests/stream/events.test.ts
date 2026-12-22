@@ -16,6 +16,7 @@ const NFT = {
 const SELL_AND_REPAY = {
   __typename: 'SellAndRepayOrder',
   id: '1',
+  expiration: '2027-01-01T00:00:00Z',
   createdDate: '2026-12-11T14:13:44+00:00',
   price: '3000000000000000000',
   currency: { address: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2', symbol: 'WETH', decimals: 18 },

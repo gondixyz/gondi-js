@@ -1,6 +1,7 @@
 query listOrders(
   $side: OrderSide
   $collectionIds: [Int!]
+  $slugs: [String!]
   $traitIds: [Int!]
   $nfts: [OrderForNft!]
   $maker: [Address!]
@@ -16,6 +17,7 @@ query listOrders(
   result: listOrdersV2(
     side: $side
     collectionIds: $collectionIds
+    slugs: $slugs
     traitIds: $traitIds
     nfts: $nfts
     maker: $maker

@@ -5,7 +5,7 @@ import { buildSchema } from 'graphql';
 import { handleProtocols, makeHandler } from 'graphql-ws/use/bun';
 
 import { GondiStreamClient } from '@/stream';
-import type { GondiListing, GondiSale } from '@/stream';
+import type { GondiListing, GondiNativeOrderUpdate, GondiOffer, GondiSale } from '@/stream';
 
 const schema = buildSchema(
   readFileSync(
@@ -28,6 +28,7 @@ const NFT = {
 const listingEvent = (id: string) => ({
   __typename: 'SingleNFTOrder',
   id,
+  expiration: '2027-01-01T00:00:00Z',
   createdDate: '2026-12-11T14:13:44.912812+00:00',
   price: '2130000000000000000',
   currency: { address: '0x0000000000000000000000000000000000000000', symbol: 'ETH', decimals: 18 },
@@ -50,6 +51,49 @@ const SALE_EVENT = {
   nft: NFT,
 };
 
+const ORDER_VALUES = {
+  orderId: '17778914990',
+  originalId: '0xf37e427f6ef8c66de947db9360835193ac7e0b00e7b4334677893df5c1513a22',
+  orderType: 'single_nft_order',
+  isAsk: true,
+  collectionId: 2487,
+  blockchain: 'ethereum',
+  contractAddress: '0x059edd72cd353df5106d2b9cc5ab83a52287ac3a',
+  currencyAddress: '0x0000000000000000000000000000000000000000',
+  maker: '0x8bc91eb8bd53fe5dc540ae943774908cd6e928b1',
+  executions: 0,
+  maxExecutions: 1,
+  marketPlaceAddress: '0x0000000000000068f116a894984e2db1123eb395',
+  signature: '0x1234',
+  evmOrder: {
+    salt: '24446860302761739304752683030156737591518664810215442929805094493721949474572',
+  },
+} as const;
+
+const WIRE_ORDER_UPDATE = {
+  ...ORDER_VALUES,
+  slug: 'chromie-squiggle-by-snowfro',
+  tokenId: '7334',
+  price: '2130000000000000000',
+  endPrice: null,
+  netAmount: '2119350000000000000',
+  fees: '10650000000000000',
+  startTime: '2026-12-22T13:05:18+00:00',
+  expiration: '2027-01-01T00:00:00+00:00',
+};
+
+const ORDER_UPDATE = {
+  ...ORDER_VALUES,
+  collectionSlug: 'chromie-squiggle-by-snowfro',
+  tokenId: 7334n,
+  price: 2130000000000000000n,
+  endPrice: null,
+  netAmount: 2119350000000000000n,
+  fees: 10650000000000000n,
+  startTime: new Date('2026-12-22T13:05:18Z'),
+  expiration: new Date('2027-01-01T00:00:00Z'),
+};
+
 /** A queue the test pushes events into and the subscription resolver drains. */
 class EventQueue {
   private events: object[] = [];
@@ -70,15 +114,32 @@ class EventQueue {
   }
 }
 
+type ActivityUpdatesResolver = (args: Record<string, unknown>) => AsyncGenerator<object>;
+
 /**
  * Starts a graphql-ws server on a random port whose `activityUpdates` yields what the test pushes,
- * and records the arguments each subscription asked for.
+ * and records the arguments each subscription asked for. A test that needs the subscription to
+ * behave differently passes its own `activityUpdates` resolver instead.
  */
-const startServer = (
+const startServer = ({
   port = 0,
   queue = new EventQueue(),
-  subscriptionArguments: Record<string, unknown>[] = [],
-) => {
+  subscriptionArguments = [] as Record<string, unknown>[],
+  activityUpdates = async function* (args: Record<string, unknown>) {
+    subscriptionArguments.push(args);
+    for await (const event of queue.iterate())
+      yield { activityUpdates: { changedAt: new Date().toISOString(), event } };
+  } as ActivityUpdatesResolver,
+  nativeOrderUpdates = async function* (args: Record<string, unknown>) {
+    subscriptionArguments.push(args);
+    yield {
+      nativeOrderUpdates: {
+        ...WIRE_ORDER_UPDATE,
+        change: args.change,
+      },
+    };
+  } as ActivityUpdatesResolver,
+} = {}) => {
   const server = Bun.serve({
     port,
     fetch(request, bunServer) {
@@ -89,15 +150,7 @@ const startServer = (
     },
     websocket: makeHandler({
       schema,
-      roots: {
-        subscription: {
-          activityUpdates: async function* (args: Record<string, unknown>) {
-            subscriptionArguments.push(args);
-            for await (const event of queue.iterate())
-              yield { activityUpdates: { changedAt: new Date().toISOString(), event } };
-          },
-        },
-      },
+      roots: { subscription: { activityUpdates, nativeOrderUpdates } },
     }),
   });
   return { server, queue, subscriptionArguments, url: `ws://localhost:${server.port}/graphql` };
@@ -132,6 +185,73 @@ describe('GondiStreamClient', () => {
     server?.stop(true);
   });
 
+  it('subscribes separately to native order creation and availability changes', async () => {
+    const started = startServer();
+    server = started.server;
+    client = new GondiStreamClient({ url: started.url });
+    const filters = { slugs: ['chromie-squiggle-by-snowfro'] };
+    const created = collect<GondiNativeOrderUpdate>(1);
+    const invalidated = collect<GondiNativeOrderUpdate>(1);
+    const revalidated = collect<GondiNativeOrderUpdate>(1);
+    const cancelled = collect<GondiNativeOrderUpdate>(1);
+    const executed = collect<GondiNativeOrderUpdate>(1);
+    const stopCreated = client.onOrderCreated(filters, created.callback);
+    const stopInvalidated = client.onOrderInvalidate(filters, invalidated.callback);
+    const stopRevalidated = client.onOrderRevalidate(filters, revalidated.callback);
+    const stopCancelled = client.onOrderCancelled(filters, cancelled.callback);
+    const stopExecuted = client.onOrderExecuted(filters, executed.callback);
+
+    for (const [result, change] of [
+      [created, 'CREATED'],
+      [invalidated, 'INVALIDATED'],
+      [revalidated, 'REVALIDATED'],
+      [cancelled, 'CANCELLED'],
+      [executed, 'EXECUTED'],
+    ] as const) {
+      expect(await result.all).toEqual([{ ...ORDER_UPDATE, change }]);
+      expect(started.subscriptionArguments).toContainEqual({
+        ...filters,
+        collections: null,
+        change,
+      });
+    }
+    stopCreated();
+    stopInvalidated();
+    stopRevalidated();
+    stopCancelled();
+    stopExecuted();
+  });
+
+  it('streams a new native collection offer with its price and expiration', async () => {
+    const started = startServer();
+    server = started.server;
+    client = new GondiStreamClient({ url: started.url });
+    const offers = collect<GondiOffer>(1);
+    client.onOffer({ collections: [2487] }, offers.callback);
+    await waitFor(() => started.subscriptionArguments.length === 1);
+    started.queue.push({
+      ...listingEvent('17778914990'),
+      __typename: 'CollectionOrder',
+      collectionId: 2487,
+      currencyAddress: '0x0000000000000000000000000000000000000000',
+      maxExecutions: 4,
+    });
+    expect(await offers.all).toMatchObject([
+      {
+        id: '17778914990',
+        price: 2130000000000000000n,
+        expiration: new Date('2027-01-01T00:00:00Z'),
+        maxExecutions: 4,
+        target: { kind: 'COLLECTION', collectionId: 2487 },
+      },
+    ]);
+    expect(started.subscriptionArguments[0]).toMatchObject({
+      marketplaces: ['NATIVE'],
+      eventTypes: ['BUY_OFFER', 'COLLECTION_BUY_OFFER'],
+      collections: [2487],
+    });
+  });
+
   it('delivers parsed listings, asking for GONDI-native ones by default', async () => {
     const started = startServer();
     server = started.server;
@@ -145,6 +265,7 @@ describe('GondiStreamClient', () => {
     expect(await all).toEqual([
       {
         id: '17778914990',
+        expiration: new Date('2027-01-01T00:00:00Z'),
         createdDate: new Date('2026-12-11T14:13:44.912812+00:00'),
         price: 2130000000000000000n,
         currency: {
@@ -169,6 +290,47 @@ describe('GondiStreamClient', () => {
       marketplaces: ['NATIVE'],
       collections: [2487],
     });
+  });
+
+  it.each([
+    [
+      'listings',
+      (stream: GondiStreamClient) => stream.onListing({ slugs: ['argonauts'] }, () => undefined),
+    ],
+    [
+      'sales',
+      (stream: GondiStreamClient) => stream.onSale({ slugs: ['argonauts'] }, () => undefined),
+    ],
+  ])('passes collection slugs to the %s subscription', async (_name, subscribe) => {
+    const started = startServer();
+    server = started.server;
+    client = new GondiStreamClient({ url: started.url });
+    subscribe(client);
+    await waitFor(() => started.subscriptionArguments.length === 1);
+
+    expect(started.subscriptionArguments[0]).toMatchObject({ slugs: ['argonauts'] });
+  });
+
+  it('reports a slug the server rejects to onError', async () => {
+    const rejecting = startServer({
+      activityUpdates: async function* () {
+        yield {
+          activityUpdates: () => {
+            throw new Error('Unknown collection slug: argonuts');
+          },
+        };
+      },
+    });
+    server = rejecting.server;
+    const errors: unknown[] = [];
+    client = new GondiStreamClient({
+      url: rejecting.url,
+      onError: (error) => errors.push(error),
+    });
+    client.onSale({ slugs: ['argonuts'] }, () => undefined);
+
+    await waitFor(() => errors.length > 0);
+    expect(String(errors[0])).toContain('Unknown collection slug');
   });
 
   it('delivers parsed sales', async () => {
@@ -250,7 +412,11 @@ describe('GondiStreamClient', () => {
 
     const port = started.server.port;
     server.stop(true);
-    server = startServer(port, started.queue, started.subscriptionArguments).server;
+    server = startServer({
+      port,
+      queue: started.queue,
+      subscriptionArguments: started.subscriptionArguments,
+    }).server;
     await waitFor(() => started.subscriptionArguments.length === 2, 10_000);
     started.queue.push(listingEvent('after-reconnect'));
 
