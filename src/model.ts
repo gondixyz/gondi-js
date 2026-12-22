@@ -137,6 +137,8 @@ export type ListListingsProps = {
 export type ListOrdersProps = {
   side?: OrderSide;
   collections?: number[];
+  /** Collection slugs, as in `gondi.xyz/collections/<slug>`: a scope like `collections`, and combined with it. */
+  slugs?: string[];
   traits?: number[];
   nfts?: OrderForNft[];
   makers?: Address[];

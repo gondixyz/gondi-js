@@ -144,11 +144,17 @@ export class GondiStreamClient {
 
   private subscribe<Payload, Event>(
     query: string,
-    { marketplaces = DEFAULT_MARKETPLACES, collections, blockchains, artists }: StreamFilters,
+    {
+      marketplaces = DEFAULT_MARKETPLACES,
+      collections,
+      slugs,
+      blockchains,
+      artists,
+    }: StreamFilters,
     parse: (payload: Payload) => Event | null,
     callback: (event: Event) => void | Promise<void>,
   ): Unsubscribe {
-    const variables = { marketplaces, collections, blockchains, artists };
+    const variables = { marketplaces, collections, slugs, blockchains, artists };
     let stopped = false;
     let stopCurrent: Unsubscribe = () => undefined;
     let restartTimeout: ReturnType<typeof setTimeout> | null = null;

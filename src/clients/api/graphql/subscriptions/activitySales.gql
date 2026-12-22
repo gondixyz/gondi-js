@@ -1,6 +1,7 @@
 subscription activitySales(
   $marketplaces: [MarketPlaceType!]
   $collections: [Int!]
+  $slugs: [String!]
   $blockchains: [BlockchainEnum!]
   $artists: [Int!]
 ) {
@@ -8,6 +9,7 @@ subscription activitySales(
     eventTypes: [SALE]
     marketplaces: $marketplaces
     collections: $collections
+    slugs: $slugs
     blockchains: $blockchains
     artists: $artists
   ) {

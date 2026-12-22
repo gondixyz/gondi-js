@@ -69,12 +69,20 @@ describe('orders', () => {
   test.each([
     ['no filter', {}],
     ['only a side', { side: OrderSide.Ask }],
-    ['empty scopes', { collections: [], traits: [], nfts: [], makers: [] }],
+    ['empty scopes', { collections: [], slugs: [], traits: [], nfts: [], makers: [] }],
   ])('refuses a read with %s before calling the API', async (_name, props) => {
     await expect(gondi.orders(props)).rejects.toThrow(
-      'orders needs collections, traits, nfts or makers',
+      'orders needs collections, slugs, traits, nfts or makers',
     );
     expect(listOrders).not.toHaveBeenCalled();
+  });
+
+  test('reads a collection named by slug', async () => {
+    listOrders.mockResolvedValue({ orders: [], hasNextPage: false, cursor: null });
+
+    await gondi.orders({ slugs: ['argonauts'] });
+
+    expect(listOrders).toHaveBeenCalledWith(expect.objectContaining({ slugs: ['argonauts'] }));
   });
 
   test('maps every filter onto the API names', async () => {

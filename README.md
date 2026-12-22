@@ -246,13 +246,13 @@ const stream = new GondiStreamClient({ webSocketImpl: WebSocket });
 stream.onListing({}, (listing) => {
   console.log(listing.nft.url, listing.price, listing.currency.symbol);
 });
-stream.onSale({ collections: [2487] }, (sale) => {
+stream.onSale({ slugs: ['chromie-squiggle-by-snowfro'] }, (sale) => {
   console.log(sale.nft.url, sale.price, sale.buyer);
 });
 ```
 
-Each call takes optional filters (`marketplaces`, `collections`, `blockchains`, `artists`) and
-returns a function that stops it; `stream.disconnect()` stops everything. By default both stream
+Each call takes optional filters (`marketplaces`, `collections` or their `slugs`, `blockchains`,
+`artists`) and returns a function that stops it; `stream.disconnect()` stops everything. By default both stream
 what happens on GONDI's own marketplace (`marketplaces: ['NATIVE']`). The client reconnects on its
 own and reports it through `onConnected({ reconnected })`, `onClosed` and `onError`. Events that
 happen while it is disconnected are not replayed: read them with the GraphQL API's `listEvents` if
