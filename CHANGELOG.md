@@ -1,3 +1,24 @@
+# New Features 0.73.0
+
+## Important
+
+The SDK can now send a GONDI API key with its API requests. Existing calls keep working.
+
+## Table of Contents
+
+- [API key](#api-key)
+
+## API key
+
+**Description:**
+
+- NEW: `apiKey` option on `new Gondi({ ... })` and `Gondi.create({ ... })`. When set, every request the SDK's own API client sends carries it in the `x-api-key` header, so the API counts those requests against the key's own rate limit instead of the caller's IP. The API answers 401 to a key it does not know or has revoked.
+- The option is ignored when you pass your own `apiClient`; add the header to that client instead.
+
+```typescript
+const gondi = new Gondi({ wallet, apiKey: process.env.GONDI_API_KEY });
+```
+
 # New Features 0.72.0
 
 ## Important
