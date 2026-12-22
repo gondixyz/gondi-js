@@ -106,3 +106,42 @@ describe('makeOrdersOnlyOnOpenSea', () => {
     expect(await gondi.makeOrdersOnlyOnOpenSea(ORDERS)).toEqual(OPEN_SEA_LISTINGS);
   });
 });
+
+describe('makeOrdersOnOpenSea for several item bids', () => {
+  const BIDS = [{ tokenId: 1n }, { tokenId: 2n }] as unknown as SingleNftOrderInput[];
+  const CANCELS_REQUEST = { ...CANCEL_SIGNATURE_REQUEST, key: 'openSeaCancelSignatures' };
+
+  beforeEach(() => {
+    publishBulkOrders
+      .mockReset()
+      .mockResolvedValueOnce(SIGNATURE_REQUEST)
+      .mockResolvedValueOnce(CANCELS_REQUEST)
+      .mockResolvedValueOnce(CANCELS_REQUEST)
+      .mockResolvedValueOnce(PUBLISHED);
+    signTypedData
+      .mockReset()
+      .mockResolvedValueOnce(SIGNATURE)
+      .mockResolvedValueOnce('0xcancel1')
+      .mockResolvedValueOnce('0xcancel2');
+  });
+
+  test('appends one cancel signature per bid, in the order the API asks for them', async () => {
+    await gondi.makeOrdersOnOpenSea(BIDS);
+
+    expect(publishBulkOrders.mock.calls[3]).toEqual([
+      {
+        orders: BIDS,
+        listOnOpenSea: true,
+        signature: SIGNATURE,
+        openSeaCancelSignatures: ['0xcancel1', '0xcancel2'],
+      },
+    ]);
+  });
+
+  test('refuses to sign more cancels than there are bids', async () => {
+    publishBulkOrders.mockReset().mockResolvedValue(CANCELS_REQUEST);
+
+    await expect(gondi.makeOrdersOnOpenSea(BIDS)).rejects.toThrow('openSeaCancelSignatures');
+    expect(signTypedData).toHaveBeenCalledTimes(BIDS.length);
+  });
+});
