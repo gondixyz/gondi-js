@@ -123,6 +123,9 @@ const negotiationSteps = () => {
   };
 };
 
+/** The signature request key the API repeats once per OpenSea bid of a batch of several. */
+const OPEN_SEA_CANCEL_SIGNATURES = 'openSeaCancelSignatures';
+
 /** The error a negotiation throws for a response it has no step for, instead of publishing again. */
 const unexpectedNegotiationResponse = (response: { __typename?: string }) =>
   new Error(`Unexpected API response ${response.__typename}`);
@@ -634,11 +637,11 @@ export class Gondi {
    * OpenSea listing also pay the creator fees the collection asks without OpenSea enforcing them
    * (the API's `OpenSeaListingTerms.optionalCreatorFees`), out of what the seller receives there.
    *
-   * A single public WETH bid on one ERC-721 item on Ethereum bids on OpenSea too, at its
-   * `openSeaPrice` on OpenSea's 0.01 WETH steps. The wallet then signs twice: the batch, and the
-   * cancel of the OpenSea bid, which GONDI sends to OpenSea once the NFT reaches the bidder from
-   * either venue or the GONDI bid is cancelled. Once one bid fills, GONDI stops co-signing the
-   * other. The bidder must have approved WETH to OpenSea's conduit.
+   * Public WETH bids on ERC-721 items on Ethereum, up to 10 per call, bid on OpenSea too, each at
+   * its `openSeaPrice` on OpenSea's 0.01 WETH steps. The wallet then signs the batch once and the
+   * cancel of each OpenSea bid, which GONDI sends to OpenSea once that NFT reaches the bidder from
+   * either venue or its GONDI bid is cancelled. Once either twin of a bid fills, GONDI stops
+   * co-signing the other. The bidder must have approved WETH to OpenSea's conduit.
    */
   async makeOrdersOnOpenSea(orders: SingleNftOrderInput[]) {
     return this.publishBulkOrders({ orders, listOnOpenSea: true });
@@ -725,14 +728,26 @@ export class Gondi {
 
   /**
    * Publishes the batch, signing each typed data the API asks for into the input field its key
-   * names: the batch's `signature`, then, for an item bid that also bids on OpenSea, the
-   * `openSeaCancelSignature` GONDI sends to OpenSea once the bid closes.
+   * names: the batch's `signature`, then, for item bids that also bid on OpenSea, the cancels
+   * GONDI sends to OpenSea once each bid closes: `openSeaCancelSignature` for one bid, and one
+   * `openSeaCancelSignatures` request per bid for several, each appended in the bids' order.
    */
   private async publishBulkOrders(bulkInput: BulkNftOrdersInput) {
+    const input: BulkNftOrdersInput = { ...bulkInput };
     return this.negotiate({
-      publish: (input) => this.apiClient.publishBulkOrders({ ...input }),
-      input: { ...bulkInput },
+      publish: (current) => this.apiClient.publishBulkOrders({ ...current }),
+      input,
       settled: ['BulkNFTOrdersResult'] as const,
+      repeatable: [OPEN_SEA_CANCEL_SIGNATURES],
+      sign: async (request) => {
+        const cancels = input.openSeaCancelSignatures ?? [];
+        if (request.key === OPEN_SEA_CANCEL_SIGNATURES && cancels.length >= input.orders.length)
+          throw new Error(`The API asked again for ${OPEN_SEA_CANCEL_SIGNATURES}`);
+        const signature = await this.wallet.signTypedData(request.typedData as TypedDataDefinition);
+        if (request.key === OPEN_SEA_CANCEL_SIGNATURES)
+          input.openSeaCancelSignatures = [...cancels, signature];
+        else Object.assign(input, { [request.key]: signature });
+      },
     });
   }
 
@@ -740,8 +755,9 @@ export class Gondi {
    * Publishes `input` until the API answers with one of the `settled` types, answering each step
    * it asks for in between: `onExtraSeaportData` copies refreshed marketplace data into the input,
    * and `sign` answers a signature request, by default writing the wallet's signature of the typed
-   * data into the input field the request names. A step asked for twice, or a response that is
-   * neither settled nor a step the caller answers, throws instead of publishing again.
+   * data into the input field the request names. A step asked for twice, unless its key is
+   * `repeatable`, or a response that is neither settled nor a step the caller answers, throws
+   * instead of publishing again.
    */
   private async negotiate<
     Input extends object,
@@ -752,6 +768,7 @@ export class Gondi {
     input,
     settled,
     onExtraSeaportData,
+    repeatable = [],
     sign = async (request) => {
       const signature = await this.wallet.signTypedData(request.typedData as TypedDataDefinition);
       Object.assign(input, { [request.key]: signature });
@@ -761,6 +778,7 @@ export class Gondi {
     input: Input;
     settled: readonly Settled[];
     onExtraSeaportData?: (response: WithTypename<Response, 'ExtraSeaportData'>) => void;
+    repeatable?: readonly (keyof Input & string)[];
     sign?: (request: SignatureRequest<Response>) => Promise<void>;
   }): Promise<WithTypename<Response, Settled>> {
     const answer = negotiationSteps();
@@ -771,7 +789,7 @@ export class Gondi {
         onExtraSeaportData(response);
       } else if (hasTypename(response, ['SignatureRequest'])) {
         const request = response as SignatureRequest<Response>;
-        answer(request.key);
+        if (!(repeatable as readonly string[]).includes(request.key)) answer(request.key);
         await sign(request);
       } else throw unexpectedNegotiationResponse(response);
       response = await publish(input);
