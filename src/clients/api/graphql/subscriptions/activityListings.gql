@@ -18,6 +18,7 @@ subscription activityListings(
       ... on Order {
         id
         createdDate
+        expiration
         price
         currency {
           address

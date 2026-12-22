@@ -6440,6 +6440,11 @@ type NativeOrderUpdate {
   originalId: Hash!
   price: BigInt!
   signature: Signature!
+
+  """
+  The order's collection slug.
+  """
+  slug: String!
   startTime: DateTime!
   taker: Address!
 

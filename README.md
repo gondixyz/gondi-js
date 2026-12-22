@@ -258,6 +258,30 @@ own and reports it through `onConnected({ reconnected })`, `onClosed` and `onErr
 happen while it is disconnected are not replayed: read them with the GraphQL API's `listEvents` if
 you need them. See [`examples/streamListings.ts`](./examples/streamListings.ts).
 
+To follow public native listings and offers after they are published, subscribe by collection ID or
+slug:
+
+```typescript
+const filters = { slugs: ['chromie-squiggle-by-snowfro'] };
+
+stream.onOrderCreated(filters, (order) => {
+  console.log(order.isAsk ? 'Listing' : 'Offer', order.originalId, order.tokenId, order.price);
+});
+stream.onOrderInvalidate(filters, ({ originalId }) => console.log('Unavailable', originalId));
+stream.onOrderRevalidate(filters, ({ originalId }) => console.log('Available again', originalId));
+stream.onOrderCancelled(filters, ({ originalId }) => console.log('Cancelled', originalId));
+stream.onOrderExecuted(filters, ({ originalId }) => console.log('Filled', originalId));
+```
+
+Every update carries the order's own values: `orderId` (the `id` of a listing or offer),
+`originalId` (its hash), type, collection, contract, token, price, fees, currency, maker, dates,
+executions, and the `signature` and `evmOrder` that fill it. A cancelled order can come with
+`signature` as `0x` and `evmOrder` as null. Invalidation includes hiding an active order.
+
+No update announces an expiry, so use the order's `expiration`, nor a partial fill, which the sale
+stream reports. `onOffer` delivers new offers with what they target. Refresh your order book after
+reconnecting.
+
 ## Risks
 
 The collateral is an NFT. If the borrower does not repay by the end of the term, the lender does

@@ -5597,6 +5597,8 @@ export type NativeOrderUpdate = {
   originalId: Scalars['Hash'];
   price: Scalars['BigInt'];
   signature: Scalars['Signature'];
+  /** The order's collection slug. */
+  slug: Scalars['String'];
   startTime: Scalars['DateTime'];
   taker: Scalars['Address'];
   /** The token the order names; null for a collection, trait or set bid. */
@@ -12815,6 +12817,7 @@ export type ActivityListingsSubscription = {
           __typename: 'BidWithLoanOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -12824,6 +12827,7 @@ export type ActivityListingsSubscription = {
           __typename: 'BuyNowPayLaterOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -12834,6 +12838,7 @@ export type ActivityListingsSubscription = {
           __typename: 'CollectionOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -12855,6 +12860,7 @@ export type ActivityListingsSubscription = {
           __typename: 'MultipleTraitOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -12867,6 +12873,7 @@ export type ActivityListingsSubscription = {
           __typename: 'SellAndRepayOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -12889,6 +12896,7 @@ export type ActivityListingsSubscription = {
           __typename: 'SetBidOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -12900,6 +12908,7 @@ export type ActivityListingsSubscription = {
           __typename: 'SingleNFTOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -12922,6 +12931,7 @@ export type ActivityListingsSubscription = {
           __typename: 'StealthMaskedOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -12932,10 +12942,131 @@ export type ActivityListingsSubscription = {
           __typename: 'TraitOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
           currency: { __typename?: 'Currency'; address: Address; symbol: string; decimals: number };
+        }
+      | { __typename: 'Transfer' };
+  };
+};
+
+export type ActivityOffersSubscriptionVariables = Exact<{
+  collections?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  slugs?: InputMaybe<Array<Scalars['String']> | Scalars['String']>;
+}>;
+
+export type ActivityOffersSubscription = {
+  __typename?: 'Subscription';
+  activityUpdates: {
+    __typename?: 'ActivityUpdate';
+    event:
+      | {
+          __typename: 'BidWithLoanOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+        }
+      | {
+          __typename: 'BuyNowPayLaterOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+        }
+      | { __typename: 'CollectionOffer' }
+      | {
+          __typename: 'CollectionOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+          collectionId: number;
+        }
+      | { __typename: 'Deal' }
+      | { __typename: 'LoanAuctioned' }
+      | { __typename: 'LoanDefaulted' }
+      | { __typename: 'LoanExtended' }
+      | { __typename: 'LoanForeclosed' }
+      | { __typename: 'LoanInitiated' }
+      | { __typename: 'LoanListingEvent' }
+      | { __typename: 'LoanRefinanced' }
+      | { __typename: 'LoanRefinancedFromOffers' }
+      | { __typename: 'LoanRepaid' }
+      | { __typename: 'LoanSentToAuction' }
+      | { __typename: 'Mint' }
+      | {
+          __typename: 'MultipleTraitOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+          collectionId: number;
+          traits: Array<{ __typename?: 'Trait'; id: string }>;
+        }
+      | { __typename: 'OffChainSale' }
+      | { __typename: 'Renegotiation' }
+      | { __typename: 'Sale' }
+      | {
+          __typename: 'SellAndRepayOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+        }
+      | {
+          __typename: 'SetBidOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+        }
+      | { __typename: 'SetOffer' }
+      | { __typename: 'SingleNFTOffer' }
+      | {
+          __typename: 'SingleNFTOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+          nftId: number;
+        }
+      | {
+          __typename: 'StealthMaskedOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+        }
+      | { __typename: 'TraitOffer' }
+      | {
+          __typename: 'TraitOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+          collectionId: number;
+          traitId: number;
         }
       | { __typename: 'Transfer' };
   };
@@ -13007,6 +13138,42 @@ export type ActivitySalesSubscription = {
       | { __typename: 'TraitOffer' }
       | { __typename: 'TraitOrder' }
       | { __typename: 'Transfer' };
+  };
+};
+
+export type NativeOrderUpdatesSubscriptionVariables = Exact<{
+  collections?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  slugs?: InputMaybe<Array<Scalars['String']> | Scalars['String']>;
+  change: NativeOrderChange;
+}>;
+
+export type NativeOrderUpdatesSubscription = {
+  __typename?: 'Subscription';
+  nativeOrderUpdates: {
+    __typename?: 'NativeOrderUpdate';
+    orderId: string;
+    originalId: Hash;
+    orderType: string;
+    isAsk: boolean;
+    change: NativeOrderChange;
+    collectionId: number;
+    slug: string;
+    blockchain: string;
+    contractAddress: Address;
+    tokenId?: bigint | null;
+    price: bigint;
+    endPrice?: bigint | null;
+    netAmount: bigint;
+    fees: bigint;
+    currencyAddress: Address;
+    maker: Address;
+    startTime: Date;
+    expiration: Date;
+    executions: number;
+    maxExecutions: number;
+    marketPlaceAddress: Address;
+    signature: Hex;
+    evmOrder?: object | null;
   };
 };
 
@@ -18054,6 +18221,7 @@ export type NativeOrderUpdateKeySpecifier = (
   | 'originalId'
   | 'price'
   | 'signature'
+  | 'slug'
   | 'startTime'
   | 'taker'
   | 'tokenId'
@@ -18080,6 +18248,7 @@ export type NativeOrderUpdateFieldPolicy = {
   originalId?: FieldPolicy<any> | FieldReadFunction<any>;
   price?: FieldPolicy<any> | FieldReadFunction<any>;
   signature?: FieldPolicy<any> | FieldReadFunction<any>;
+  slug?: FieldPolicy<any> | FieldReadFunction<any>;
   startTime?: FieldPolicy<any> | FieldReadFunction<any>;
   taker?: FieldPolicy<any> | FieldReadFunction<any>;
   tokenId?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -25603,6 +25772,7 @@ export const ActivityListingsDocument = gql`
         ... on Order {
           id
           createdDate
+          expiration
           price
           currency {
             address
@@ -25626,6 +25796,44 @@ export const ActivityListingsDocument = gql`
     }
   }
   ${StreamNftInfoFragmentDoc}
+`;
+export const ActivityOffersDocument = gql`
+  subscription activityOffers($collections: [Int!], $slugs: [String!]) {
+    activityUpdates(
+      eventTypes: [BUY_OFFER, COLLECTION_BUY_OFFER]
+      marketplaces: [NATIVE]
+      collections: $collections
+      slugs: $slugs
+    ) {
+      event {
+        __typename
+        ... on Order {
+          id
+          maker
+          price
+          currencyAddress
+          expiration
+          maxExecutions
+        }
+        ... on SingleNFTOrder {
+          nftId
+        }
+        ... on CollectionOrder {
+          collectionId
+        }
+        ... on TraitOrder {
+          collectionId
+          traitId
+        }
+        ... on MultipleTraitOrder {
+          collectionId
+          traits {
+            id
+          }
+        }
+      }
+    }
+  }
 `;
 export const ActivitySalesDocument = gql`
   subscription activitySales(
@@ -25663,6 +25871,39 @@ export const ActivitySalesDocument = gql`
     }
   }
   ${StreamNftInfoFragmentDoc}
+`;
+export const NativeOrderUpdatesDocument = gql`
+  subscription nativeOrderUpdates(
+    $collections: [Int!]
+    $slugs: [String!]
+    $change: NativeOrderChange!
+  ) {
+    nativeOrderUpdates(collections: $collections, slugs: $slugs, change: $change) {
+      orderId
+      originalId
+      orderType
+      isAsk
+      change
+      collectionId
+      slug
+      blockchain
+      contractAddress
+      tokenId
+      price
+      endPrice
+      netAmount
+      fees
+      currencyAddress
+      maker
+      startTime
+      expiration
+      executions
+      maxExecutions
+      marketPlaceAddress
+      signature
+      evmOrder(integerStrings: true)
+    }
+  }
 `;
 export type Requester<C = {}, E = unknown> = <R, V>(
   doc: DocumentNode,
@@ -26175,6 +26416,16 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
         options,
       ) as AsyncIterable<ActivityListingsSubscription>;
     },
+    activityOffers(
+      variables?: ActivityOffersSubscriptionVariables,
+      options?: C,
+    ): AsyncIterable<ActivityOffersSubscription> {
+      return requester<ActivityOffersSubscription, ActivityOffersSubscriptionVariables>(
+        ActivityOffersDocument,
+        variables,
+        options,
+      ) as AsyncIterable<ActivityOffersSubscription>;
+    },
     activitySales(
       variables?: ActivitySalesSubscriptionVariables,
       options?: C,
@@ -26184,6 +26435,16 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
         variables,
         options,
       ) as AsyncIterable<ActivitySalesSubscription>;
+    },
+    nativeOrderUpdates(
+      variables: NativeOrderUpdatesSubscriptionVariables,
+      options?: C,
+    ): AsyncIterable<NativeOrderUpdatesSubscription> {
+      return requester<NativeOrderUpdatesSubscription, NativeOrderUpdatesSubscriptionVariables>(
+        NativeOrderUpdatesDocument,
+        variables,
+        options,
+      ) as AsyncIterable<NativeOrderUpdatesSubscription>;
     },
   };
 }

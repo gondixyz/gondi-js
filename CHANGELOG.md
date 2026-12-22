@@ -1,3 +1,26 @@
+# New Features 0.75.0
+
+## Important
+
+The stream client can now follow public native offers, and what happens to native listings and offers after they are published. Existing calls keep working.
+
+## Table of Contents
+
+- [Stream native offers and order updates](#stream-native-offers-and-order-updates)
+
+## Stream native offers and order updates
+
+**Description:**
+
+- NEW: `onOrderCreated`, `onOrderInvalidate`, `onOrderRevalidate`, `onOrderCancelled` and `onOrderExecuted` on `GondiStreamClient` follow the public listings and offers on GONDI's own marketplace. Each update carries the order: its id and hash (`originalId`), type, collection, contract and token, price, fees, currency, maker, dates, executions, signature and Seaport parameters. A cancelled order can come without the last two.
+- NEW: `onOffer` delivers new NFT, collection and trait offers with what they target.
+- NEW: `expiration` on the listings `onListing` delivers. No update announces an expiry.
+
+```typescript
+stream.onOrderCreated(filters, (order) => book.set(order.originalId, order));
+stream.onOrderCancelled(filters, (order) => book.delete(order.originalId));
+```
+
 # New Features 0.74.0
 
 ## Important

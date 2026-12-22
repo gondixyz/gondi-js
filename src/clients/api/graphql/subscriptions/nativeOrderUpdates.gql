@@ -1,0 +1,31 @@
+subscription nativeOrderUpdates(
+  $collections: [Int!]
+  $slugs: [String!]
+  $change: NativeOrderChange!
+) {
+  nativeOrderUpdates(collections: $collections, slugs: $slugs, change: $change) {
+    orderId
+    originalId
+    orderType
+    isAsk
+    change
+    collectionId
+    slug
+    blockchain
+    contractAddress
+    tokenId
+    price
+    endPrice
+    netAmount
+    fees
+    currencyAddress
+    maker
+    startTime
+    expiration
+    executions
+    maxExecutions
+    marketPlaceAddress
+    signature
+    evmOrder(integerStrings: true)
+  }
+}
