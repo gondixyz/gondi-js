@@ -35,6 +35,11 @@ import { isDefined } from '@/utils/types';
 
 export type Props = {
   apiClient?: ApolloClient<NormalizedCacheObject>;
+  /**
+   * A GONDI API key, sent on every request so they count against the key's own rate limit
+   * instead of the caller's IP. Ignored when `apiClient` is given.
+   */
+  apiKey?: string;
   wallet: Wallet;
   onStepChange?: OnStepChange;
 };
@@ -95,8 +100,8 @@ export class Api {
   getCancelOrdersCalldata;
   collectionStepsById;
 
-  constructor({ apiClient, wallet, onStepChange }: Props) {
-    const gqlClient = apiClient ?? apolloClient(wallet);
+  constructor({ apiClient, apiKey, wallet, onStepChange }: Props) {
+    const gqlClient = apiClient ?? apolloClient(wallet, apiKey);
     this.api = getSdkApollo(gqlClient, onStepChange);
 
     this.getSaleCalldata = this.api.getSaleCalldata;

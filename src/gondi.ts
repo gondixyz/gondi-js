@@ -187,6 +187,11 @@ interface GondiProps {
    */
   publicClient?: GondiPublicClient;
   apiClient?: ApiProps['apiClient'];
+  /**
+   * A GONDI API key, sent on every API request so they count against the key's own rate limit
+   * instead of the caller's IP. Ignored when `apiClient` is given.
+   */
+  apiKey?: ApiProps['apiKey'];
   onStepChange?: OnStepChange;
   /**
    * Skips the flagged-NFT lookup `emitLoan`, `emitLoans`, `revokeDelegationsAndEmitLoan`,
@@ -313,6 +318,7 @@ export class Gondi {
     wallet,
     publicClient,
     apiClient,
+    apiKey,
     onStepChange,
     skipFlaggedNftCheck = false,
   }: GondiProps) {
@@ -327,7 +333,7 @@ export class Gondi {
         }),
     );
     this.contracts = new Contracts(this.bcClient, wallet);
-    this.apiClient = new Api({ wallet, apiClient, onStepChange });
+    this.apiClient = new Api({ wallet, apiClient, apiKey, onStepChange });
   }
 
   static create(
