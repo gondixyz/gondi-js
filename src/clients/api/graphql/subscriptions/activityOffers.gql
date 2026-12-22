@@ -1,0 +1,36 @@
+subscription activityOffers($collections: [Int!], $slugs: [String!]) {
+  activityUpdates(
+    eventTypes: [BUY_OFFER, COLLECTION_BUY_OFFER]
+    marketplaces: [NATIVE]
+    collections: $collections
+    slugs: $slugs
+  ) {
+    event {
+      __typename
+      ... on Order {
+        id
+        maker
+        price
+        currencyAddress
+        expiration
+        maxExecutions
+      }
+      ... on SingleNFTOrder {
+        nftId
+      }
+      ... on CollectionOrder {
+        collectionId
+      }
+      ... on TraitOrder {
+        collectionId
+        traitId
+      }
+      ... on MultipleTraitOrder {
+        collectionId
+        traits {
+          id
+        }
+      }
+    }
+  }
+}

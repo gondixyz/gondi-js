@@ -3,14 +3,23 @@ import { type Client, createClient } from 'graphql-ws/client';
 import { apiDomain } from '@/clients/api/domain';
 import nftFragment from '@/clients/api/graphql/fragments/StreamNftInfo.gql';
 import listingsSubscription from '@/clients/api/graphql/subscriptions/activityListings.gql';
+import offersSubscription from '@/clients/api/graphql/subscriptions/activityOffers.gql';
 import salesSubscription from '@/clients/api/graphql/subscriptions/activitySales.gql';
+import orderUpdatesSubscription from '@/clients/api/graphql/subscriptions/nativeOrderUpdates.gql';
 import {
   type GondiListing,
+  type GondiNativeOrderUpdate,
+  type GondiOffer,
   type GondiSale,
+  type NativeOrderStreamFilters,
   type StreamFilters,
   type WireListingsPayload,
+  type WireOffersPayload,
+  type WireOrderUpdatesPayload,
   type WireSalesPayload,
   parseListing,
+  parseOffer,
+  parseOrderUpdate,
   parseSale,
 } from '@/stream/events';
 
@@ -112,7 +121,7 @@ export class GondiStreamClient {
   ): Unsubscribe {
     return this.subscribe<WireListingsPayload, GondiListing>(
       `${listingsSubscription}\n${nftFragment}`,
-      filters,
+      { ...filters, marketplaces: filters.marketplaces ?? DEFAULT_MARKETPLACES },
       parseListing,
       callback,
     );
@@ -122,8 +131,74 @@ export class GondiStreamClient {
   onSale(filters: StreamFilters, callback: (sale: GondiSale) => void | Promise<void>): Unsubscribe {
     return this.subscribe<WireSalesPayload, GondiSale>(
       `${salesSubscription}\n${nftFragment}`,
-      filters,
+      { ...filters, marketplaces: filters.marketplaces ?? DEFAULT_MARKETPLACES },
       parseSale,
+      callback,
+    );
+  }
+
+  /** Delivers new public native NFT, collection and trait offers. */
+  onOffer(
+    filters: NativeOrderStreamFilters,
+    callback: (offer: GondiOffer) => void | Promise<void>,
+  ): Unsubscribe {
+    return this.subscribe<WireOffersPayload, GondiOffer>(
+      offersSubscription,
+      filters,
+      parseOffer,
+      callback,
+    );
+  }
+
+  /** Delivers new public native listings and offers. */
+  onOrderCreated(
+    filters: NativeOrderStreamFilters,
+    callback: (order: GondiNativeOrderUpdate) => void | Promise<void>,
+  ): Unsubscribe {
+    return this.subscribeOrderChange(filters, 'CREATED', callback);
+  }
+
+  /** Delivers public native offers and listings that become unavailable, including hides. */
+  onOrderInvalidate(
+    filters: NativeOrderStreamFilters,
+    callback: (order: GondiNativeOrderUpdate) => void | Promise<void>,
+  ): Unsubscribe {
+    return this.subscribeOrderChange(filters, 'INVALIDATED', callback);
+  }
+
+  /** Delivers public native offers and listings that become available again. */
+  onOrderRevalidate(
+    filters: NativeOrderStreamFilters,
+    callback: (order: GondiNativeOrderUpdate) => void | Promise<void>,
+  ): Unsubscribe {
+    return this.subscribeOrderChange(filters, 'REVALIDATED', callback);
+  }
+
+  /** Delivers public native offer and listing cancellations. */
+  onOrderCancelled(
+    filters: NativeOrderStreamFilters,
+    callback: (order: GondiNativeOrderUpdate) => void | Promise<void>,
+  ): Unsubscribe {
+    return this.subscribeOrderChange(filters, 'CANCELLED', callback);
+  }
+
+  /** Delivers public native offers and listings filled as many times as they allow. */
+  onOrderExecuted(
+    filters: NativeOrderStreamFilters,
+    callback: (order: GondiNativeOrderUpdate) => void | Promise<void>,
+  ): Unsubscribe {
+    return this.subscribeOrderChange(filters, 'EXECUTED', callback);
+  }
+
+  private subscribeOrderChange(
+    filters: NativeOrderStreamFilters,
+    change: GondiNativeOrderUpdate['change'],
+    callback: (order: GondiNativeOrderUpdate) => void | Promise<void>,
+  ): Unsubscribe {
+    return this.subscribe<WireOrderUpdatesPayload, GondiNativeOrderUpdate>(
+      orderUpdatesSubscription,
+      { ...filters, change },
+      parseOrderUpdate,
       callback,
     );
   }
@@ -144,17 +219,10 @@ export class GondiStreamClient {
 
   private subscribe<Payload, Event>(
     query: string,
-    {
-      marketplaces = DEFAULT_MARKETPLACES,
-      collections,
-      slugs,
-      blockchains,
-      artists,
-    }: StreamFilters,
+    variables: Record<string, unknown>,
     parse: (payload: Payload) => Event | null,
     callback: (event: Event) => void | Promise<void>,
   ): Unsubscribe {
-    const variables = { marketplaces, collections, slugs, blockchains, artists };
     let stopped = false;
     let stopCurrent: Unsubscribe = () => undefined;
     let restartTimeout: ReturnType<typeof setTimeout> | null = null;
