@@ -67,7 +67,13 @@ Scalar mappings: `BigInt`→`bigint`, `Address`/`Hash`/`Hex`→viem types, `Date
 ### Generated Code (do not edit)
 
 - `src/generated/graphql/` — GraphQL codegen output
-- `src/generated/blockchain/` — Contract ABIs (v4–v7, seaport, cryptopunks, etc.)
+- `src/generated/blockchain/` — Contract ABIs (v4–v8, seaport, seaDrop, cryptopunks, etc.). No
+  command regenerates this directory. The ABI of a contract another team deployed (Seaport,
+  SeaDrop) is the one verified for the deployed address, not the one on its repository's main
+  branch, which may have moved since: `https://sourcify.dev/server/v2/contract/<chainId>/<address>?fields=abi`,
+  written as `export const <name>Abi = [...] as const` with the address in a comment on the
+  export (`seaDrop.ts`). Its calldata tests compare against vectors from another encoder, such
+  as Foundry's `cast calldata` (`tests/clients/contracts/fixtures/`).
 
 ### Stream Entry Point (`gondi/stream`)
 

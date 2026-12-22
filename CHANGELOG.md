@@ -1,3 +1,76 @@
+# New Features 0.72.0
+
+## Important
+
+The SDK can now create, configure and mint from OpenSea SeaDrop v1 ERC-721 collections, on Ethereum mainnet and Sepolia. Bots and integrations can also place up to 10 item bids at once that also bid on OpenSea. Existing calls keep working.
+
+## Table of Contents
+
+- [SeaDrop v1 clients](#seadrop-v1-clients)
+- [Allowlist leaves](#allowlist-leaves)
+- [Sepolia in the address book](#sepolia-in-the-address-book)
+- [Bulk bids on OpenSea](#bulk-bids-on-opensea)
+
+## SeaDrop v1 clients
+
+**Description:**
+
+- NEW: `SeaDropCloneFactory`, with `createClone({ name, symbol, salt? })`. It creates a collection the sender owns; `waitTxInBlock()` resolves with `collectionContractAddress`. The factory derives the collection's address from the salt alone and a salt works once, so the default is 32 random bytes.
+- NEW: `SeaDropCollection`, the owner's side of a collection: `multiConfigure(configuration)` takes any subset of the deployed `MultiConfigureStruct` and leaves the rest unchanged, and `setMaxSupply`, `setBaseURI` (the reveal), `setRoyaltyInfo`, `updatePublicDrop`, `updateAllowList`, `updateCreatorPayoutAddress`, `updateAllowedFeeRecipient` and `updatePayer` set one thing each. Royalties are not part of `multiConfigure`: they need `setRoyaltyInfo`.
+- NEW: `SeaDrop`, with `mintPublic` and `mintAllowList`. Both send exactly `quantity` times the unit price, the only amount SeaDrop accepts, and `waitTxInBlock()` resolves with the `minter` and the `tokenIds` it received.
+- NEW: the three are exported from the package and built for the wallet's chain by `gondi.contracts.SeaDrop()`, `gondi.contracts.SeaDropCloneFactory()` and `gondi.contracts.SeaDropCollection(address)`, with the types `SeaDropConfiguration`, `SeaDropPublicDrop`, `SeaDropAllowListData`, `SeaDropMintParams` and `SeaDropRoyaltyInfo`.
+- The ABIs are the ones verified for the deployed contracts: `SeaDrop` at `0x00005EA00Ac477B1030CE78506496e8C2dE24bf5`, `ERC721SeaDropCloneFactory` at `0x008EbCCaE39d001200c3003c3225ce0A00690066`, and the collection implementation the factory clones, `ERC721SeaDropCloneable` at `0x09a26fC8FCEF18192E267D7A6da9dFb4be81Dd6A`.
+
+```typescript
+const factory = gondi.contracts.SeaDropCloneFactory();
+const { collectionContractAddress } = await(
+  await factory.createClone({ name: 'My Drop', symbol: 'DROP' }),
+).waitTxInBlock();
+
+const collection = gondi.contracts.SeaDropCollection(collectionContractAddress);
+await(
+  await collection.multiConfigure({
+    maxSupply: 1000n,
+    baseURI: 'ipfs://placeholder',
+    publicDrop,
+    creatorPayoutAddress,
+    allowedFeeRecipients: [feeRecipient],
+  }),
+).waitTxInBlock();
+
+const { tokenIds } = await(
+  await gondi.contracts.SeaDrop().mintPublic({
+    collectionContractAddress,
+    feeRecipient,
+    quantity: 2n,
+    mintPrice: publicDrop.mintPrice,
+  }),
+).waitTxInBlock();
+```
+
+## Allowlist leaves
+
+**Description:**
+
+- NEW: `seaDropAllowListLeaf(minter, mintParams)` returns the leaf SeaDrop rebuilds in `mintAllowList`, `keccak256(abi.encode(minter, mintParams))`. A collection's allowlist root is the Merkle root of these leaves, hashed in sorted pairs.
+
+## Sepolia in the address book
+
+**Description:**
+
+- ENHANCEMENT: the address book knows Sepolia, with SeaDrop, its clone factory and Seaport. Sepolia has no GONDI lending deployment, so every lending address there is the zero address, as on any chain where a contract is not deployed.
+- ENHANCEMENT: on a local fork, `GONDI_SEA_DROP` and `GONDI_SEA_DROP_CLONE_FACTORY` override the two SeaDrop addresses.
+
+## Bulk bids on OpenSea
+
+**Description:**
+
+- NEW: `gondi.makeOrdersOnOpenSea(orders)` takes up to 10 public WETH item bids at once and bids on OpenSea for each. The wallet signs the batch once, then the cancel of each OpenSea bid, which GONDI sends once that bid closes.
+
+**Migration Steps:**
+
+- None.
+
 # New Features 0.71.0
 
 ## Important
