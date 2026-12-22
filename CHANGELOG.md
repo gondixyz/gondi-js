@@ -1,3 +1,23 @@
+# New Features 0.74.0
+
+## Important
+
+A seller can spend a Gondi Ticket when accepting a bid. Existing calls keep working.
+
+## Table of Contents
+
+- [Sell with a Gondi Ticket](#sell-with-a-gondi-ticket)
+
+## Sell with a Gondi Ticket
+
+**Description:**
+
+- NEW: `useFeeFreeTicket` option on `sellNft({ order, nft, useFeeFreeTicket })`, default `false`. When `true`, the sale spends one of the seller's Gondi Tickets. The sale itself still pays GONDI's fee, and GONDI pays that fee back to the seller with a weekly payout, after reviewing the sale (other fees and creator royalties are not paid back). When the bid takes no ticket, the API refuses with `FEE_FREE_TICKET_NOT_USABLE` and nothing is sold.
+
+```typescript
+await gondi.sellNft({ order, nft, useFeeFreeTicket: true });
+```
+
 # New Features 0.73.0
 
 ## Important
