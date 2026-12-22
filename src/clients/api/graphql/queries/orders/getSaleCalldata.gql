@@ -1,3 +1,13 @@
-query getSaleCalldata($orderId: Int64!, $nftId: Int!, $taker: Address!) {
-  saleCalldata: getOrderSaleCalldata(orderIdInt64: $orderId, nftId: $nftId, taker: $taker)
+query getSaleCalldata(
+  $orderId: Int64!
+  $nftId: Int!
+  $taker: Address!
+  $useFeeFreeTicket: Boolean = false
+) {
+  saleCalldata: getOrderSaleCalldata(
+    orderIdInt64: $orderId
+    nftId: $nftId
+    taker: $taker
+    useFeeFreeTicket: $useFeeFreeTicket
+  )
 }

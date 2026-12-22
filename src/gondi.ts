@@ -123,6 +123,9 @@ const negotiationSteps = () => {
   };
 };
 
+/** The signature request key the API repeats once per OpenSea bid of a batch of several. */
+const OPEN_SEA_CANCEL_SIGNATURES = 'openSeaCancelSignatures';
+
 /** The error a negotiation throws for a response it has no step for, instead of publishing again. */
 const unexpectedNegotiationResponse = (response: { __typename?: string }) =>
   new Error(`Unexpected API response ${response.__typename}`);
@@ -184,6 +187,11 @@ interface GondiProps {
    */
   publicClient?: GondiPublicClient;
   apiClient?: ApiProps['apiClient'];
+  /**
+   * A GONDI API key, sent on every API request so they count against the key's own rate limit
+   * instead of the caller's IP. Ignored when `apiClient` is given.
+   */
+  apiKey?: ApiProps['apiKey'];
   onStepChange?: OnStepChange;
   /**
    * Skips the flagged-NFT lookup `emitLoan`, `emitLoans`, `revokeDelegationsAndEmitLoan`,
@@ -310,6 +318,7 @@ export class Gondi {
     wallet,
     publicClient,
     apiClient,
+    apiKey,
     onStepChange,
     skipFlaggedNftCheck = false,
   }: GondiProps) {
@@ -324,7 +333,7 @@ export class Gondi {
         }),
     );
     this.contracts = new Contracts(this.bcClient, wallet);
-    this.apiClient = new Api({ wallet, apiClient, onStepChange });
+    this.apiClient = new Api({ wallet, apiClient, apiKey, onStepChange });
   }
 
   static create(
@@ -634,11 +643,11 @@ export class Gondi {
    * OpenSea listing also pay the creator fees the collection asks without OpenSea enforcing them
    * (the API's `OpenSeaListingTerms.optionalCreatorFees`), out of what the seller receives there.
    *
-   * A single public WETH bid on one ERC-721 item on Ethereum bids on OpenSea too, at its
-   * `openSeaPrice` on OpenSea's 0.01 WETH steps. The wallet then signs twice: the batch, and the
-   * cancel of the OpenSea bid, which GONDI sends to OpenSea once the NFT reaches the bidder from
-   * either venue or the GONDI bid is cancelled. Once one bid fills, GONDI stops co-signing the
-   * other. The bidder must have approved WETH to OpenSea's conduit.
+   * Public WETH bids on ERC-721 items on Ethereum, up to 10 per call, bid on OpenSea too, each at
+   * its `openSeaPrice` on OpenSea's 0.01 WETH steps. The wallet then signs the batch once and the
+   * cancel of each OpenSea bid, which GONDI sends to OpenSea once that NFT reaches the bidder from
+   * either venue or its GONDI bid is cancelled. Once either twin of a bid fills, GONDI stops
+   * co-signing the other. The bidder must have approved WETH to OpenSea's conduit.
    */
   async makeOrdersOnOpenSea(orders: SingleNftOrderInput[]) {
     return this.publishBulkOrders({ orders, listOnOpenSea: true });
@@ -725,14 +734,26 @@ export class Gondi {
 
   /**
    * Publishes the batch, signing each typed data the API asks for into the input field its key
-   * names: the batch's `signature`, then, for an item bid that also bids on OpenSea, the
-   * `openSeaCancelSignature` GONDI sends to OpenSea once the bid closes.
+   * names: the batch's `signature`, then, for item bids that also bid on OpenSea, the cancels
+   * GONDI sends to OpenSea once each bid closes: `openSeaCancelSignature` for one bid, and one
+   * `openSeaCancelSignatures` request per bid for several, each appended in the bids' order.
    */
   private async publishBulkOrders(bulkInput: BulkNftOrdersInput) {
+    const input: BulkNftOrdersInput = { ...bulkInput };
     return this.negotiate({
-      publish: (input) => this.apiClient.publishBulkOrders({ ...input }),
-      input: { ...bulkInput },
+      publish: (current) => this.apiClient.publishBulkOrders({ ...current }),
+      input,
       settled: ['BulkNFTOrdersResult'] as const,
+      repeatable: [OPEN_SEA_CANCEL_SIGNATURES],
+      sign: async (request) => {
+        const cancels = input.openSeaCancelSignatures ?? [];
+        if (request.key === OPEN_SEA_CANCEL_SIGNATURES && cancels.length >= input.orders.length)
+          throw new Error(`The API asked again for ${OPEN_SEA_CANCEL_SIGNATURES}`);
+        const signature = await this.wallet.signTypedData(request.typedData as TypedDataDefinition);
+        if (request.key === OPEN_SEA_CANCEL_SIGNATURES)
+          input.openSeaCancelSignatures = [...cancels, signature];
+        else Object.assign(input, { [request.key]: signature });
+      },
     });
   }
 
@@ -740,8 +761,9 @@ export class Gondi {
    * Publishes `input` until the API answers with one of the `settled` types, answering each step
    * it asks for in between: `onExtraSeaportData` copies refreshed marketplace data into the input,
    * and `sign` answers a signature request, by default writing the wallet's signature of the typed
-   * data into the input field the request names. A step asked for twice, or a response that is
-   * neither settled nor a step the caller answers, throws instead of publishing again.
+   * data into the input field the request names. A step asked for twice, unless its key is
+   * `repeatable`, or a response that is neither settled nor a step the caller answers, throws
+   * instead of publishing again.
    */
   private async negotiate<
     Input extends object,
@@ -752,6 +774,7 @@ export class Gondi {
     input,
     settled,
     onExtraSeaportData,
+    repeatable = [],
     sign = async (request) => {
       const signature = await this.wallet.signTypedData(request.typedData as TypedDataDefinition);
       Object.assign(input, { [request.key]: signature });
@@ -761,6 +784,7 @@ export class Gondi {
     input: Input;
     settled: readonly Settled[];
     onExtraSeaportData?: (response: WithTypename<Response, 'ExtraSeaportData'>) => void;
+    repeatable?: readonly (keyof Input & string)[];
     sign?: (request: SignatureRequest<Response>) => Promise<void>;
   }): Promise<WithTypename<Response, Settled>> {
     const answer = negotiationSteps();
@@ -771,7 +795,7 @@ export class Gondi {
         onExtraSeaportData(response);
       } else if (hasTypename(response, ['SignatureRequest'])) {
         const request = response as SignatureRequest<Response>;
-        answer(request.key);
+        if (!(repeatable as readonly string[]).includes(request.key)) answer(request.key);
         await sign(request);
       } else throw unexpectedNegotiationResponse(response);
       response = await publish(input);
@@ -1762,18 +1786,19 @@ export class Gondi {
    * Lists trade orders — bids and listings — across the marketplaces GONDI indexes, newest first
    * unless `sortBy` says otherwise. Only active orders unless `statuses` is given.
    *
-   * At least one of `collections`, `traits`, `nfts` or `makers` is required: the API refuses a
+   * At least one of `collections`, `slugs`, `traits`, `nfts` or `makers` is required: the API refuses a
    * read of orders that nothing scopes, since it would sort every order GONDI indexes.
    *
    * The API answers this read without a session, but like every call on `Gondi` it signs the
    * wallet in first. The GONDI market maker reads the same data through its own sign-in-free client.
    *
    * @returns One page of orders, with the cursor of the next one.
-   * @throws Error when none of `collections`, `traits`, `nfts` or `makers` is given.
+   * @throws Error when none of `collections`, `slugs`, `traits`, `nfts` or `makers` is given.
    */
   async orders({
     side,
     collections,
+    slugs,
     traits,
     nfts,
     makers,
@@ -1786,12 +1811,13 @@ export class Gondi {
     limit = 20,
     cursor,
   }: model.ListOrdersProps) {
-    if (![collections, traits, nfts, makers].some((scope) => scope?.length)) {
-      throw new Error('orders needs collections, traits, nfts or makers');
+    if (![collections, slugs, traits, nfts, makers].some((scope) => scope?.length)) {
+      throw new Error('orders needs collections, slugs, traits, nfts or makers');
     }
     return this.apiClient.listOrders({
       side,
       collectionIds: collections,
+      slugs,
       traitIds: traits,
       nfts,
       maker: makers,
@@ -2648,10 +2674,15 @@ export class Gondi {
    * Sells `nft` into `order`, a Native or OpenSea bid. The Gondi API builds the
    * sale calldata for both marketplaces, so OpenSea bids need no client-side
    * OpenSea credentials and no approval beyond the collateral's.
+   *
+   * With `useFeeFreeTicket`, the sale spends one of the seller's Gondi Tickets: GONDI pays its
+   * own fee on the bid, so the seller receives the bid without that fee. The API refuses
+   * (`FEE_FREE_TICKET_NOT_USABLE`) when the bid takes no ticket rather than selling at full fee.
    */
   async sellNft({
     order,
     nft,
+    useFeeFreeTicket = false,
   }: {
     order: {
       id: string;
@@ -2671,6 +2702,8 @@ export class Gondi {
       tokenId: bigint;
       collectionAddress: Address;
     };
+    /** Spend one of the seller's Gondi Tickets so GONDI's fee is not taken from the bid. */
+    useFeeFreeTicket?: boolean;
   }) {
     if (!isNative(order.marketPlace) && !isOpensea(order.marketPlace)) {
       throw new Error(`Sell not supported for marketplace ${order.marketPlace}`);
@@ -2680,6 +2713,7 @@ export class Gondi {
       orderId: Number(order.id),
       nftId: Number(nft.id),
       taker: this.wallet.account.address,
+      useFeeFreeTicket,
     });
 
     if (!saleCalldata || isEmptyCalldata(saleCalldata))

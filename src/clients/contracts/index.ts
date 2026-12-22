@@ -5,6 +5,9 @@ import { OldERC721Wrapper } from '@/clients/contracts/OldERC721Wrapper';
 import { PositionMigrator } from '@/clients/contracts/PositionMigrator';
 import { PurchaseBundlerV1 } from '@/clients/contracts/PurchaseBundlerV1';
 import { PurchaseBundlerV2 } from '@/clients/contracts/PurchaseBundlerV2';
+import { SeaDrop } from '@/clients/contracts/SeaDrop';
+import { SeaDropCloneFactory } from '@/clients/contracts/SeaDropCloneFactory';
+import { SeaDropCollection } from '@/clients/contracts/SeaDropCollection';
 import {
   getContracts,
   getVersionFromMslAddress,
@@ -300,6 +303,28 @@ export class Contracts {
       walletClient: this.walletClient,
       address,
       msl,
+      publicClient: this.publicClient,
+    });
+  }
+
+  /** OpenSea's SeaDrop v1 on the wallet's chain: mints from a collection's stages. */
+  SeaDrop() {
+    return new SeaDrop({ walletClient: this.walletClient, publicClient: this.publicClient });
+  }
+
+  /** The factory that creates SeaDrop v1 ERC-721 collections on the wallet's chain. */
+  SeaDropCloneFactory() {
+    return new SeaDropCloneFactory({
+      walletClient: this.walletClient,
+      publicClient: this.publicClient,
+    });
+  }
+
+  /** A SeaDrop v1 ERC-721 collection: its owner's settings, reveal and payers. */
+  SeaDropCollection(address: Address) {
+    return new SeaDropCollection({
+      walletClient: this.walletClient,
+      address,
       publicClient: this.publicClient,
     });
   }

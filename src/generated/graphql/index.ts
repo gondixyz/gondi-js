@@ -76,6 +76,14 @@ export enum AddressType {
   Eoa = 'EOA',
 }
 
+/** How many days of the market `marketAnalytics` returns, ending yesterday. */
+export enum AnalyticsPeriod {
+  Days_7 = 'DAYS_7',
+  Days_30 = 'DAYS_30',
+  Days_90 = 'DAYS_90',
+  Year_1 = 'YEAR_1',
+}
+
 export type ApprovalExposure = {
   __typename?: 'ApprovalExposure';
   contractAddress: Scalars['Address'];
@@ -110,7 +118,11 @@ export type Artist = Node & {
   artworksCount: Scalars['Int'];
   bio?: Maybe<Scalars['String']>;
   collectionsCount: Scalars['Int'];
+  /** Traded volume in ETH over each of the last seven 24-hour windows, oldest first. */
+  dailyVolume7d: Array<Scalars['Float']>;
   ethMintAddresses: Array<Scalars['String']>;
+  /** The cheapest current floor among the artist's collections, in ETH; null when none of them has an ask. */
+  floorPrice?: Maybe<Scalars['Float']>;
   /** Number of wallets following this artist. */
   followersCount: Scalars['Int'];
   id: Scalars['String'];
@@ -118,21 +130,37 @@ export type Artist = Node & {
   /** Whether any wallet of the authenticated user's account follows this artist. False when anonymous. */
   isFollowed: Scalars['Boolean'];
   lastMint?: Maybe<Nft>;
+  /** The artist's latest released work, whichever its kind: the catalog entry with the newest first mint date. Null when none of the artist's works has a known mint date, or while the `artist_latest_work` flag is off. */
+  latestWork?: Maybe<ArtistLatestWork>;
+  /** The summed floor times NFT count of the artist's collections, in ETH, as the collections table computes market cap; shared contracts are left out. Null when none of them has a floor. */
+  marketCap?: Maybe<Scalars['Float']>;
   marketStats: ArtistMarketStats;
   name: Scalars['String'];
   /** NFTs of the artist the wallets hold, reached through the NFT's own artist link or its collection's, with the custody rules of listArtistHolders. For ERC1155 this counts tokens held, not units. */
   numberOfNftsOwned: Scalars['Int'];
   /** NFTs of the artist with an ask visible to the requesting wallet. */
   numberOfPricedNfts: Scalars['Int'];
+  /** Sales of the artist's NFTs over the period, through its collections and the NFTs linked to it. Null for ALL, which would read every sale the artist ever had. */
+  sales?: Maybe<Scalars['Int']>;
   sales1d: Scalars['Int'];
   slug: Scalars['String'];
   socials: Array<Scalars['String']>;
+  /** Up to 3 of the collections collectionsCount counts, best first: the artist's own collections before those that only hold some of its NFTs, each by the collection's latest total volume in ETH. */
+  topCollections: Array<Collection>;
+  /** Up to three of the artist's eligible collectors (the population uniqueCollectors counts), most units of the artist's works held first. Stored with uniqueCollectors by the same scheduled job, so it lags holdings by hours, and is empty for an artist the job has not reached yet. */
+  topCollectors: Array<MarketOverviewWallet>;
+  /** Up to 3 of the artist's works with the highest single sale, highest first, each valued in ETH at its sale currency's current rate. Empty when none of the artist's works has a priced sale, or while the `artist_top_works` flag is off. */
+  topWorks: Array<Nft>;
   totalVolume: Scalars['Float'];
   /** Eligible collectors: wallets holding the artist's artworks, counted as the Collectors tab lists them by default (listArtistHolderPopulation with includeCustodians false, hideArtistAndBurnWallets true and addressTypes EOA, DELEGATED_EOA and CONTRACT_WALLET). Excludes the artist's registered mint wallets and burn addresses, custodial platforms, contract addresses that are not wallets, and addresses not classified yet. */
   uniqueCollectors: Scalars['Int'];
   /** Whether the authenticated wallet may act for this artist, set by GONDI staff. Wallets linked to it are not counted. False when anonymous. */
   viewerCanManage: Scalars['Boolean'];
+  /** Traded volume of the artist's NFTs over the period, in ETH. */
+  volume: Scalars['Float'];
   volume1d: Scalars['Float'];
+  /** Change of the period's volume against the window of the same length before it, in percent. Null for ALL, which has no window before it, and when that window had no volume. */
+  volumeChange?: Maybe<Scalars['Float']>;
   websites: Array<Scalars['String']>;
 };
 
@@ -146,10 +174,25 @@ export type ArtistNumberOfPricedNftsArgs = {
   marketplaces?: InputMaybe<Array<MarketPlaceType>>;
 };
 
+/** An artist or creator linked to NFTs or collections. */
+export type ArtistSalesArgs = {
+  period: ArtistStatsPeriod;
+};
+
+/** An artist or creator linked to NFTs or collections. */
+export type ArtistVolumeArgs = {
+  period: ArtistStatsPeriod;
+};
+
+/** An artist or creator linked to NFTs or collections. */
+export type ArtistVolumeChangeArgs = {
+  period: ArtistStatsPeriod;
+};
+
 /** One artist work, an edition's copies when grouping editions, or the remaining works in a collection. */
 export type ArtistCatalogEntry = {
   __typename?: 'ArtistCatalogEntry';
-  /** Earliest indexed mint among the entry's works, the value the FIRST_MINT_DATE sort orders by; null when no mint was indexed. */
+  /** Earliest indexed mint among the entry's works, or, for a collection entry, when the collection's art was first minted on its original chain if that is earlier; the value the FIRST_MINT_DATE sort orders by. Null when neither is known. */
   firstMintDate?: Maybe<Scalars['DateTime']>;
   id: Scalars['ID'];
   item: ArtistCatalogItem;
@@ -157,12 +200,16 @@ export type ArtistCatalogEntry = {
   itemsCount: Scalars['Int'];
   /** The latest sale among the NFTs the entry stands for: the work itself, or the edition's or collection's grouped works under the same item-type filter. */
   lastSale?: Maybe<Sale>;
+  /** How many eligible owners topOwners ranks, its faces included; 0 for a collection entry. */
+  ownersCount: Scalars['Int'];
   /** Up to twelve of the NFTs a collection entry groups, or four of an edition entry's copies, lowest id first; empty for a work of its own. */
   previewNfts: Array<Nft>;
   price?: Maybe<CurrencyAmount>;
   sales1d: Scalars['Int'];
   /** The highest sampled bid among the NFTs the entry stands for, gross of fees, in its own currency: the value the TOP_OFFER sort orders by. */
   topOffer?: Maybe<CurrencyAmount>;
+  /** Up to 3 owners of a work of its own or of an edition's copies, most copies held first, ties on the lower address. Holdings follow Collection.artistTopCollectors (ERC1155 balances, the borrower of an NFT in an active loan), but owners are ranked by copies held, a wallet's ERC1155 balance or one per ERC721, where artistTopCollectors ranks by NFTs held. Only eligible collectors show: no burn or mint wallet of the artist, custodial platform or plain contract. Empty for a collection entry, whose Collection.artistTopCollectors answers. */
+  topOwners: Array<MarketOverviewWallet>;
   volume1d: Scalars['Float'];
 };
 
@@ -211,6 +258,20 @@ export type ArtistConnection = {
   pageInfo: PageInfo;
   totalCount: Scalars['Int'];
 };
+
+/** An artist you follow has a drop. ANNOUNCED: it was announced and its page is open. MINTING_OPEN: its first stage started. Sent once per drop and kind to an account. */
+export type ArtistDropNotification = Node &
+  Notification & {
+    __typename?: 'ArtistDropNotification';
+    announcementKind: DropAnnouncementKind;
+    createdOn: Scalars['DateTime'];
+    /** The drop, or null once it is no longer public: withdrawn drops go back to being seen by their artist's managers only. */
+    drop?: Maybe<Drop>;
+    id: Scalars['String'];
+    notificationType: Scalars['String'];
+    readOn?: Maybe<Scalars['DateTime']>;
+    user: User;
+  };
 
 export type ArtistEdge = {
   __typename?: 'ArtistEdge';
@@ -406,6 +467,16 @@ export type ArtistHoldingEdge = {
   node: ArtistHolding;
 };
 
+/** An artist's latest released work, grouped as the artist catalog groups works with groupEditions: a collection, an edition's copies, or a work of its own. */
+export type ArtistLatestWork = {
+  __typename?: 'ArtistLatestWork';
+  item: ArtistCatalogItem;
+  /** SERIES for a collection of series, COLLECTION for any other collection, EDITION for an edition's copies or an edition token of its own, and ONE_OF_ONE for a 1/1. */
+  kind: ArtistWorkKind;
+  /** The work's catalog first mint date: its earliest indexed mint, or a collection's original mint date when that is earlier. */
+  releasedAt: Scalars['DateTime'];
+};
+
 /** An artist's sales over trailing windows and the debt of the active loans on their NFTs: principal plus the interest accrued up to now. Sales volume converts each sale to USD at the time of the sale; outstanding debt converts at current rates. */
 export type ArtistMarketStats = {
   __typename?: 'ArtistMarketStats';
@@ -468,13 +539,29 @@ export type ArtistRankedHolderEdge = {
 export enum ArtistSortField {
   ArtworksCount = 'ARTWORKS_COUNT',
   CollectionsCount = 'COLLECTIONS_COUNT',
+  /** By Artist.floorPrice; artists without a floor sort last. */
+  FloorPrice = 'FLOOR_PRICE',
+  /** By Artist.marketCap; artists without one sort last. */
+  MarketCap = 'MARKET_CAP',
   Name = 'NAME',
   OwnersTotalValue = 'OWNERS_TOTAL_VALUE',
+  /** With `withAsks`, by the summed top offers, in ETH, on the artist's NFTs listed on its marketplaces, then by how many are listed. Without `withAsks` every artist ties. */
+  PricedNftsTotalValue = 'PRICED_NFTS_TOTAL_VALUE',
   Sales_1D = 'SALES_1D',
+  Sales_7D = 'SALES_7D',
+  Sales_30D = 'SALES_30D',
   TotalVolume = 'TOTAL_VOLUME',
-  /** By every wallet holding the artist's artworks, before the Collectors tab's exclusions (mint and burn wallets, custodial platforms, contracts that are not wallets, unclassified addresses). Artist.uniqueCollectors counts eligible collectors only, so the order can differ from it. */
+  /** By Artist.uniqueCollectors, as the scheduled count stores it; artists not counted yet sort last. */
   UniqueCollectors = 'UNIQUE_COLLECTORS',
   Volume_1D = 'VOLUME_1D',
+  Volume_7D = 'VOLUME_7D',
+  Volume_30D = 'VOLUME_30D',
+  /** By Artist.volumeChange(ONE_DAY); artists without one sort last. */
+  VolumeChange_1D = 'VOLUME_CHANGE_1D',
+  /** By Artist.volumeChange(SEVEN_DAYS); artists without one sort last. */
+  VolumeChange_7D = 'VOLUME_CHANGE_7D',
+  /** By Artist.volumeChange(THIRTY_DAYS); artists without one sort last. */
+  VolumeChange_30D = 'VOLUME_CHANGE_30D',
 }
 
 export type ArtistSortInput = {
@@ -483,10 +570,41 @@ export type ArtistSortInput = {
   owners?: InputMaybe<Array<Scalars['Address']>>;
 };
 
+/** The periods the artists ranking counts sales and volume over. */
+export enum ArtistStatsPeriod {
+  All = 'ALL',
+  OneDay = 'ONE_DAY',
+  SevenDays = 'SEVEN_DAYS',
+  ThirtyDays = 'THIRTY_DAYS',
+}
+
 export enum ArtistType {
   Artist = 'ARTIST',
   Creator = 'CREATOR',
 }
+
+/** What kind of work an artist released. */
+export enum ArtistWorkKind {
+  Collection = 'COLLECTION',
+  Edition = 'EDITION',
+  OneOfOne = 'ONE_OF_ONE',
+  Series = 'SERIES',
+}
+
+/** The artists market over one period: every sale of any artist's NFTs, through its collections and the NFTs linked to it, counted once even when two artists share it. */
+export type ArtistsMarketSummary = {
+  __typename?: 'ArtistsMarketSummary';
+  /** The artist with the most of those sales, for ALL, where `listArtists` has no sales sort to find it; null for a window, whose sales sort ranks it, and when the period had no sale. */
+  mostSoldArtist?: Maybe<Artist>;
+  /** How many sales `mostSoldArtist` had over the period; null outside ALL. */
+  mostSoldSales?: Maybe<Scalars['Int']>;
+  /** How many sales the period had. */
+  sales: Scalars['Int'];
+  /** The priciest of those sales, in ETH at its currency's current rate; null when the period had none. */
+  topSale?: Maybe<Sale>;
+  /** Their summed price, each in ETH at its currency's current rate. */
+  volume: Scalars['Float'];
+};
 
 export type AskCancelledNotification = Node &
   Notification & {
@@ -1047,12 +1165,14 @@ export type BorrowerRequest = NeedsActionItem & {
 export type BulkNftOrdersInput = {
   /** The maker's Seaport counter, which every order is built with. Optional: GONDI looks it up when it is missing. A signed order whose counter is not the maker's current one is rejected. */
   counter?: InputMaybe<Scalars['BigInt']>;
-  /** Also lists each ask on OpenSea at the same price, or at its `openSeaPrice`, signed with the same signature; public asks on Ethereum only. With a single public WETH bid on one ERC-721 item on Ethereum instead, also bids on OpenSea, at `openSeaPrice` on OpenSea's 0.01 WETH steps; that bid's cancel is signed on a further call (`openSeaCancelSignature`), and GONDI sends it once the NFT reaches the bidder or the GONDI bid is cancelled. */
+  /** Also lists each ask on OpenSea at the same price, or at its `openSeaPrice`, signed with the same signature; public asks on Ethereum only. With public WETH bids on ERC-721 items on Ethereum instead, also bids on OpenSea for each, at its `openSeaPrice` on OpenSea's 0.01 WETH steps; each bid's cancel is signed on a further call (`openSeaCancelSignature` for one bid, `openSeaCancelSignatures` for several), and GONDI sends it once the NFT reaches the bidder or the GONDI bid is cancelled. */
   listOnOpenSea?: Scalars['Boolean'];
   /** Lists each ask on OpenSea only: the typedData holds the OpenSea listings alone, no GONDI order is stored and `orders` comes back empty, and each listing is reported PENDING with its `id`, by which listOpenSeaListingResults and relistOpenSeaListings name it. Needs listOnOpenSea; public asks on Ethereum only, so a batch holding a bid, a private ask or another chain is refused. */
   onlyOnOpenSea?: Scalars['Boolean'];
   /** The maker's signature of the cancel of the OpenSea bid that twins the batch's item bid, asked for by the SignatureRequest with key `openSeaCancelSignature` that follows the bulk signature. Needs listOnOpenSea. */
   openSeaCancelSignature?: InputMaybe<Scalars['Signature']>;
+  /** With several item bids, the maker's signatures of the cancels of the OpenSea bids that twin them, in the order of the bids. Each SignatureRequest with key `openSeaCancelSignatures` that follows the bulk signature asks for the next one: append its signature and call again. Needs listOnOpenSea. */
+  openSeaCancelSignatures?: InputMaybe<Array<Scalars['Signature']>>;
   orders: Array<SingleNftOrderInput>;
   signature?: InputMaybe<Scalars['Signature']>;
 };
@@ -1161,9 +1281,14 @@ export type Collection = Node & {
   artistArtworksCount: Scalars['Int'];
   artistFloorPrice?: Maybe<CurrencyAmount>;
   artistNumberOfSales1d: Scalars['Int'];
+  /** Up to three holders of the artist's NFTs in the collection, the same NFTs artistUniqueCollectorsCount counts owners of, most NFTs held first. Holdings follow the artist's Collectors tab (ERC1155 balances, the borrower of an NFT in an active loan), and only eligible collectors show: no burn or mint wallet of the artist, custodial platform or plain contract. */
+  artistTopCollectors: Array<MarketOverviewWallet>;
+  /** Up to 5 of the artist's works in the collection with the highest single sale, highest first, valued as Artist.topWorks values them. The works are the NFTs artistTopCollectors ranks holders of. Empty when none of them has a priced sale. */
+  artistTopWorks: Array<Nft>;
   artistTotalVolume1d: Scalars['Float'];
   artistUniqueCollectorsCount: Scalars['Int'];
   artists: Array<Artist>;
+  authorizerZone?: Maybe<Scalars['Address']>;
   bannerImage?: Maybe<Asset>;
   /** The best-offer policy's headline pick over this collection's collection offers, what any holder can take. The viewer is advisory: their accepted loans choose the default duration. */
   bestOffer?: Maybe<BestOffer>;
@@ -1181,6 +1306,8 @@ export type Collection = Node & {
   externalUrl?: Maybe<Scalars['String']>;
   /** Number of users following this collection. */
   followersCount: Scalars['Int'];
+  /** The collection's genre, from the category OpenSea files it under; Art Blocks and Braindrops releases are generative art. Null when OpenSea gives it no category with a genre. Items on a contract that mints many artists' works carry their own genre. */
+  genre?: Maybe<Genre>;
   hasTransferValidator: Scalars['Boolean'];
   holderStatistics?: Maybe<CollectionHolderStatistics>;
   id: Scalars['String'];
@@ -1196,6 +1323,8 @@ export type Collection = Node & {
   name?: Maybe<Scalars['String']>;
   nftsCount?: Maybe<Scalars['Int']>;
   platformFees: Array<PlatformFee>;
+  /** The platforms that published the collection, as the search words that find it: artblocks, ab500 (the Art Blocks 500), braindrops and fellowship. Empty for any other collection. */
+  platformTags: Array<Scalars['String']>;
   /** Up to 10 preview NFTs for the collection, optionally filtered by artist. When an artist_id is provided, only NFTs associated with that artist are returned; otherwise any NFTs from the collection, ordered by token_id. */
   previewNfts: Array<Nft>;
   rarityEnabled: Scalars['Boolean'];
@@ -1204,6 +1333,10 @@ export type Collection = Node & {
   slug: Scalars['String'];
   statistics: CollectionStatistics;
   supply?: Maybe<Scalars['BigInt']>;
+  /** The curated tags on the whole collection, which each of its items carries too. */
+  tags: Array<Tag>;
+  /** The collection's five items the valuation model values highest, highest first, as of its collection's last valuation refresh. Items it has not priced are left out, so it can hold fewer or none. */
+  topNfts: Array<Nft>;
   traitOffersEnabled: Scalars['Boolean'];
   twitterUsername?: Maybe<Scalars['String']>;
   uniqueCollectors: Scalars['Int'];
@@ -1226,6 +1359,16 @@ export type CollectionArtistFloorPriceArgs = {
 
 /** An NFT collection. */
 export type CollectionArtistNumberOfSales1dArgs = {
+  artistId: Scalars['Int'];
+};
+
+/** An NFT collection. */
+export type CollectionArtistTopCollectorsArgs = {
+  artistId: Scalars['Int'];
+};
+
+/** An NFT collection. */
+export type CollectionArtistTopWorksArgs = {
   artistId: Scalars['Int'];
 };
 
@@ -1599,6 +1742,8 @@ export enum CollectionSortField {
   SaleListingCount = 'SALE_LISTING_COUNT',
   /** The listings SALE_LISTING_COUNT counts, as a share of the collection's supply (Collection.nftsCount); collections without a sampled supply go last. */
   SaleListingShare = 'SALE_LISTING_SHARE',
+  /** By the summed top offers, in ETH, on the NFTs anyone can buy on the sort's marketplaces (the listings SALE_LISTING_COUNT counts), then by that count. */
+  SaleListingValue = 'SALE_LISTING_VALUE',
   Supply = 'SUPPLY',
   TotalLoanVolume = 'TOTAL_LOAN_VOLUME',
   TotalOutstandingPrincipal = 'TOTAL_OUTSTANDING_PRINCIPAL',
@@ -1803,7 +1948,7 @@ export type CollectionsSnapshot = {
   collectionsCount: Scalars['Int'];
   /** The market cap's change over the period in percent, over the collections with a floor at both ends; null when none has. */
   marketCapChange?: Maybe<Scalars['Float']>;
-  /** The market cap at the end of each UTC day, oldest first, over the period or the last 7 days, whichever is longer. */
+  /** The market cap at the end of each step over the period, oldest first: each UTC hour of the last 24 for ONE_DAY, each UTC day otherwise. */
   marketCapHistory: Array<FloatStatHistory>;
   /** The summed market cap, each floor in ETH terms times the supply; shared contracts have none. */
   marketCapUsd: Scalars['Float'];
@@ -1811,7 +1956,7 @@ export type CollectionsSnapshot = {
   topGainer?: Maybe<CollectionFloorChange>;
   /** The collection whose floor fell most; null when none fell. */
   topLoser?: Maybe<CollectionFloorChange>;
-  /** Each UTC day's traded volume, oldest first, over the same days as the market cap history. */
+  /** Each step's traded volume, oldest first, over the same steps as the market cap history. */
   volumeHistory: Array<FloatStatHistory>;
   /** The summed traded volume of the period. */
   volumeUsd: Scalars['Float'];
@@ -1921,6 +2066,8 @@ export type Deal = Event &
     makerNfts: Array<Nft>;
     makerNftsAmounts: Array<Scalars['BigInt']>;
     makerProfilePictureUrl?: Maybe<Scalars['String']>;
+    /** The marketplace the trade is on: always `MarketPlace.Native`, Gondi's own, in the format of `Sale.marketPlace`. A deal's Seaport order is only ever published and matched through Gondi, which keeps its order hash, so its fill indexes as a Gondi trade. */
+    marketPlace: Scalars['String'];
     marketPlaceAddress: Scalars['Address'];
     nonce: Scalars['BigInt'];
     signature?: Maybe<Scalars['Signature']>;
@@ -2111,10 +2258,18 @@ export type Drop = Node & {
   /** The transaction that created the drop's collection. */
   creationTransactionHash?: Maybe<Scalars['Hash']>;
   description: Scalars['String'];
+  /** The one address the drop's collection may allow as fee recipient, and the one each mint names: where GONDI's share goes. */
+  feeRecipient: Scalars['Address'];
   /** The wide image at the top of the drop's page; empty until its artist uploads one. */
   heroUrl?: Maybe<Scalars['String']>;
   id: Scalars['String'];
+  /** The contracts the drop's collection allows as payers for its mint to be offered with a loan: one per loan contract offers are made on. Empty where GONDI has none. */
+  loanPayers: Array<Scalars['Address']>;
   maxSupply: Scalars['Int'];
+  /** Whether the collection allows one of `loanPayers`: its artist's choice to offer the mint with a loan, off until they make it. */
+  mintWithLoanEnabled: Scalars['Boolean'];
+  /** How many of the drop's tokens were minted so far. */
+  mintedSupply: Scalars['Int'];
   name: Scalars['String'];
   /** Who receives the artist's share of each mint. */
   payoutAddress?: Maybe<Scalars['Address']>;
@@ -2122,6 +2277,8 @@ export type Drop = Node & {
   preRevealUri?: Maybe<Scalars['String']>;
   /** The artist's commitment to the final artwork and its order. */
   provenanceHash?: Maybe<Scalars['Hash']>;
+  /** When the artist marked the draft ready for GONDI's review; empty until then, and again once GONDI reopens an approved drop. */
+  reviewRequestedAt?: Maybe<Scalars['DateTime']>;
   royaltyBps: Scalars['Int'];
   royaltyReceiver?: Maybe<Scalars['Address']>;
   slug: Scalars['String'];
@@ -2130,6 +2287,10 @@ export type Drop = Node & {
   /** Where the drop stands right now. */
   status: DropStatus;
   symbol: Scalars['String'];
+  /** Since when the collection's settings no longer match the approved terms, which takes the drop's mint off GONDI; empty otherwise. */
+  termsMismatchAt?: Maybe<Scalars['DateTime']>;
+  /** How the collection's settings differ from the approved terms; empty when the drop can be minted on GONDI. A collection not set up yet has each problem its terms call for. */
+  termsProblems: Array<DropTermsProblem>;
   updatedAt: Scalars['DateTime'];
   /** Whether the authenticated wallet may edit this drop, as a manager of its artist. False when anonymous. */
   viewerCanManage: Scalars['Boolean'];
@@ -2150,6 +2311,11 @@ export type DropAllowlistStageInput = {
   stageId?: InputMaybe<Scalars['Int']>;
   startTime: Scalars['DateTime'];
 };
+
+export enum DropAnnouncementKind {
+  Announced = 'ANNOUNCED',
+  MintingOpen = 'MINTING_OPEN',
+}
 
 export type DropConnection = {
   __typename?: 'DropConnection';
@@ -2192,6 +2358,37 @@ export enum DropMediaKind {
   Hero = 'HERO',
 }
 
+/** One mint of a drop: `quantity` tokens minted to `minter` in one transaction. */
+export type DropMint = Node & {
+  __typename?: 'DropMint';
+  id: Scalars['String'];
+  /** The wallet the tokens went to. */
+  minter: Scalars['Address'];
+  /** The wallet that paid; the minter unless someone paid for it. */
+  payer: Scalars['Address'];
+  quantity: Scalars['Int'];
+  /** The stage it was minted in: 0 for the public stage. */
+  stageIndex: Scalars['Int'];
+  /** When its block was mined. */
+  timestamp: Scalars['DateTime'];
+  txHash: Scalars['Hash'];
+  /** What each token was paid, in wei. */
+  unitPrice: Scalars['BigInt'];
+};
+
+export type DropMintConnection = {
+  __typename?: 'DropMintConnection';
+  edges: Array<DropMintEdge>;
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int'];
+};
+
+export type DropMintEdge = {
+  __typename?: 'DropMintEdge';
+  cursor: Scalars['String'];
+  node: DropMint;
+};
+
 /** One stage of a drop a wallet may mint in. */
 export type DropMintEligibility = {
   __typename?: 'DropMintEligibility';
@@ -2201,6 +2398,8 @@ export type DropMintEligibility = {
   mintParams?: Maybe<DropMintParams>;
   /** The Merkle proof of the wallet's allowlist leaf; empty for the public stage. */
   proof: Array<Scalars['Hash']>;
+  /** How many more tokens the wallet can mint in this stage now, by its own limit, the drop's supply and the stage's supply. It does not say whether the stage is open. */
+  remainingQuantity: Scalars['Int'];
   stage: DropStage;
 };
 
@@ -2215,6 +2414,49 @@ export type DropMintParams = {
   mintPrice: Scalars['BigInt'];
   restrictFeeRecipients: Scalars['Boolean'];
   startTime: Scalars['BigInt'];
+};
+
+/** The transaction that mints one token of a drop with a loan on it: the purchase bundler's `buy([emitCalldata])`, sent with `value`. The wallet must first have approved `loanContractAddress` for the drop's collection, which takes the token as collateral. */
+export type DropMintWithLoanFill = {
+  __typename?: 'DropMintWithLoanFill';
+  emitCalldata: Scalars['Hex'];
+  loanContractAddress: Scalars['Address'];
+  purchaseBundlerAddress: Scalars['Address'];
+  /** The token the loan is on. The transaction reverts when another mint took it first. */
+  tokenId: Scalars['BigInt'];
+  /** The down payment, in wei: the price less what the loan lends. */
+  value: Scalars['BigInt'];
+};
+
+export type DropMintWithLoanFillSignatureRequest = DropMintWithLoanFill | SignatureRequest;
+
+/** One token of a drop minted with a loan on it. Send it twice: first without `emitSignature`, then again unchanged with the signature of the typed data the first call returned and with `tokenId` set to the `tokenId` of that typed data's message. */
+export type DropMintWithLoanInput = {
+  /** What to borrow from each offer, in wei, in the same order. */
+  amounts: Array<Scalars['BigInt']>;
+  dropId: Scalars['Int'];
+  /** When the signed loan execution expires, in unix seconds: only minutes ahead, since the signature can be used until then. */
+  emitExpirationTime: Scalars['BigInt'];
+  emitSignature?: InputMaybe<Scalars['Signature']>;
+  /** In seconds. */
+  loanDuration: Scalars['BigInt'];
+  /** The collection loan offers to borrow from, in the order the loan draws them. They lend WETH on one loan contract. */
+  offerIds: Array<Scalars['String']>;
+  /** The `DropStage.id` to mint in, one `getDropMintEligibility` returned for the wallet. */
+  stageId: Scalars['Int'];
+  /** The token the mint will create. Empty in the first call, which reads it from the collection and returns it in the typed data. */
+  tokenId?: InputMaybe<Scalars['BigInt']>;
+};
+
+/** What changed in a drop's mints since the last update of its stream. */
+export type DropMintsUpdate = {
+  __typename?: 'DropMintsUpdate';
+  /** The drop as it stands after them, for its minted supply and status. */
+  drop: Drop;
+  /** The mints indexed since the last update, oldest first. */
+  mints: Array<DropMint>;
+  /** The mints a chain reorganisation took back since the last update, to drop from the feed. */
+  removedMintIds: Array<Scalars['String']>;
 };
 
 /** The public stage of a drop: open to every wallet and capped by the drop's own supply. */
@@ -2247,12 +2489,26 @@ export type DropStage = Node & {
   startTime: Scalars['DateTime'];
 };
 
-/** Where a drop stands. DRAFT: not approved yet, seen by its artist's managers only. UPCOMING: approved, with no stage open now. LIVE: a stage is open. ENDED: every stage is over. */
+/** Where a drop stands. DRAFT: not approved yet, seen by its artist's managers only. SETTING_UP: approved, but its collection is not deployed or never was set to the approved terms; still seen by its managers only. UNAVAILABLE: its collection's settings stopped matching the approved terms, so it cannot be minted on GONDI. SOLD_OUT: every token is minted. UPCOMING: mintable, with no stage open now. LIVE: a stage is open. ENDED: every stage is over. */
 export enum DropStatus {
   Draft = 'DRAFT',
   Ended = 'ENDED',
   Live = 'LIVE',
+  SettingUp = 'SETTING_UP',
+  SoldOut = 'SOLD_OUT',
+  Unavailable = 'UNAVAILABLE',
   Upcoming = 'UPCOMING',
+}
+
+/** One way a collection's SeaDrop settings differ from its drop's approved terms. PUBLIC_STAGE: the public stage's price, dates or per-wallet limit. FEE: the public stage's fee is under the agreed one, or fee recipients are not restricted. FEE_RECIPIENTS: the allowed fee recipients are not GONDI's alone. ALLOWLIST_ROOT: the allowlist root is not the one the approval sealed. PAYOUT_ADDRESS: no payout address is set. OTHER_MINT_PATHS: the collection has a token-gated stage or a signed-mint signer, which nobody approved. MAX_SUPPLY: the collection's maximum supply is not the drop's. */
+export enum DropTermsProblem {
+  AllowlistRoot = 'ALLOWLIST_ROOT',
+  Fee = 'FEE',
+  FeeRecipients = 'FEE_RECIPIENTS',
+  MaxSupply = 'MAX_SUPPLY',
+  OtherMintPaths = 'OTHER_MINT_PATHS',
+  PayoutAddress = 'PAYOUT_ADDRESS',
+  PublicStage = 'PUBLIC_STAGE',
 }
 
 /** A loan the viewer borrowed, due within 48 hours: repaid by then, or it defaults. */
@@ -2488,6 +2744,151 @@ export type ExtraSeaportData = {
   extraData: Scalars['Hex'];
 };
 
+/** A fee-free ticket a wallet earned. */
+export type FeeFreeTicket = {
+  __typename?: 'FeeFreeTicket';
+  /** When the ticket stops being usable: 30 days after it was granted. */
+  expiresAt: Scalars['DateTime'];
+  grantedAt: Scalars['DateTime'];
+  id: Scalars['Int64'];
+  /** The GONDI fee it waived, in base units of `savedCurrency`; null while unused. */
+  savedAmount?: Maybe<Scalars['BigInt']>;
+  savedBlockchain?: Maybe<BlockchainEnum>;
+  savedCurrency?: Maybe<Scalars['Address']>;
+  source: FeeFreeTicketSource;
+  /** When the sale it was spent on was indexed; null while unused. */
+  usedAt?: Maybe<Scalars['DateTime']>;
+  /** The NFT bought or sold with it; null while unused. */
+  usedOnNft?: Maybe<Nft>;
+  /** The NFT bought or sold with it; null while unused. */
+  usedOnNftId?: Maybe<Scalars['Int']>;
+};
+
+/** An activation step; finishing all three earns one ticket. */
+export enum FeeFreeTicketActivationStep {
+  Email = 'EMAIL',
+  Follows = 'FOLLOWS',
+  Import = 'IMPORT',
+  Name = 'NAME',
+  ProfileImage = 'PROFILE_IMAGE',
+}
+
+/** Whether the wallet finished one activation step. */
+export type FeeFreeTicketActivationStepStatus = {
+  __typename?: 'FeeFreeTicketActivationStepStatus';
+  done: Scalars['Boolean'];
+  step: FeeFreeTicketActivationStep;
+};
+
+/** One way to earn a fee-free ticket. `done` is true once it gives the account no more: it earned `tickets` from it, or referrals, Liquidity Program rewards and first loans earned two together. */
+export type FeeFreeTicketEarnAction = {
+  __typename?: 'FeeFreeTicketEarnAction';
+  done: Scalars['Boolean'];
+  /** How many tickets the account earned from it. */
+  earned: Scalars['Int'];
+  source: FeeFreeTicketSource;
+  /** ACTIVATION's steps in order; empty for the other sources. */
+  steps: Array<FeeFreeTicketActivationStepStatus>;
+  /** The most tickets it gives an account. */
+  tickets: Scalars['Int'];
+};
+
+/** You earned a fee-free ticket. Sent once per ticket, to the bell alone. */
+export type FeeFreeTicketEarnedNotification = Node &
+  Notification & {
+    __typename?: 'FeeFreeTicketEarnedNotification';
+    /** Most tickets an account earns in all. */
+    capacity: Scalars['Int'];
+    createdOn: Scalars['DateTime'];
+    /** When the ticket stops being usable. */
+    expiresAt: Scalars['DateTime'];
+    id: Scalars['String'];
+    /** How many live tickets the wallet held with this one. */
+    liveCount: Scalars['Int'];
+    notificationType: Scalars['String'];
+    readOn?: Maybe<Scalars['DateTime']>;
+    /** What earned the ticket. */
+    source: FeeFreeTicketSource;
+    user: User;
+  };
+
+/** Whether a fee-free ticket of the authenticated wallet waives the GONDI fee when it takes an order: buying a listing or selling into a bid. Amounts are in base units of `currency`. */
+export type FeeFreeTicketEligibility = {
+  __typename?: 'FeeFreeTicketEligibility';
+  blockchain: BlockchainEnum;
+  currency: Scalars['Address'];
+  /** The GONDI fee the ticket waives; 0 when it does not apply. */
+  discount: Scalars['BigInt'];
+  eligible: Scalars['Boolean'];
+  /** The listing's or the bid's price. */
+  price: Scalars['BigInt'];
+  /** What the buyer pays with the ticket: price minus discount on a BUY. On a SELL the bidder pays the price either way, and the seller receives all of it instead of price minus discount. */
+  priceWithTicket: Scalars['BigInt'];
+  /** Null when the ticket applies. */
+  reason?: Maybe<FeeFreeTicketIneligibleReason>;
+  side: FeeFreeTicketSide;
+};
+
+/** A fee-free ticket of yours expires in four days or less. Sent once per ticket, to the bell alone. */
+export type FeeFreeTicketExpiringNotification = Node &
+  Notification & {
+    __typename?: 'FeeFreeTicketExpiringNotification';
+    createdOn: Scalars['DateTime'];
+    /** When the ticket stops being usable. */
+    expiresAt: Scalars['DateTime'];
+    id: Scalars['String'];
+    /** How many live tickets the wallet held when reminded. */
+    liveCount: Scalars['Int'];
+    notificationType: Scalars['String'];
+    readOn?: Maybe<Scalars['DateTime']>;
+    user: User;
+  };
+
+/** Why a fee-free ticket waives no fee on an order. */
+export enum FeeFreeTicketIneligibleReason {
+  LiquidityProgram = 'LIQUIDITY_PROGRAM',
+  NotEthereum = 'NOT_ETHEREUM',
+  NoFee = 'NO_FEE',
+  NoTicket = 'NO_TICKET',
+  OwnOrder = 'OWN_ORDER',
+  PrivateSale = 'PRIVATE_SALE',
+  ReferredPurchase = 'REFERRED_PURCHASE',
+}
+
+/** BUY: the taker accepts a listing and pays the price minus the fee. SELL: the taker accepts a bid and receives the whole bid. */
+export enum FeeFreeTicketSide {
+  Buy = 'BUY',
+  Sell = 'SELL',
+}
+
+/** What earned a fee-free ticket. NAME, EMAIL and IMPORT are retired and never granted: activation earns one ACTIVATION ticket. */
+export enum FeeFreeTicketSource {
+  Activation = 'ACTIVATION',
+  BuyWithLoan = 'BUY_WITH_LOAN',
+  Email = 'EMAIL',
+  FirstLoanGiven = 'FIRST_LOAN_GIVEN',
+  FirstLoanTaken = 'FIRST_LOAN_TAKEN',
+  Import = 'IMPORT',
+  LiquidityReward = 'LIQUIDITY_REWARD',
+  Name = 'NAME',
+  Referral = 'REFERRAL',
+}
+
+/** The authenticated wallet's fee-free tickets. */
+export type FeeFreeTicketWallet = {
+  __typename?: 'FeeFreeTicketWallet';
+  /** The most tickets an account earns in all, used and expired too. */
+  capacity: Scalars['Int'];
+  /** Every way to earn a ticket; empty from 2027, when earning ends. */
+  earnActions: Array<FeeFreeTicketEarnAction>;
+  /** The 10 most recently expired unused tickets, latest first. */
+  expired: Array<FeeFreeTicket>;
+  /** Unused, unexpired tickets no checkout holds, soonest expiry first. */
+  live: Array<FeeFreeTicket>;
+  /** The 10 most recently used tickets, latest first. */
+  used: Array<FeeFreeTicket>;
+};
+
 export type FloatStatHistory = {
   __typename?: 'FloatStatHistory';
   timestamp: Scalars['DateTime'];
@@ -2644,6 +3045,20 @@ export type GalleryWorkInput = {
   note?: Scalars['String'];
 };
 
+/** What kind of work a collection or an item is, derived from the category OpenSea files the collection under and, for an item on a contract that mints many artists' works, from the item's own metadata. */
+export enum Genre {
+  AiArt = 'AI_ART',
+  DigitalArt = 'DIGITAL_ART',
+  DomainNames = 'DOMAIN_NAMES',
+  Gaming = 'GAMING',
+  GenerativeArt = 'GENERATIVE_ART',
+  Memberships = 'MEMBERSHIPS',
+  Music = 'MUSIC',
+  Pfp = 'PFP',
+  Photography = 'PHOTOGRAPHY',
+  VirtualWorlds = 'VIRTUAL_WORLDS',
+}
+
 export type GeoAccess = {
   __typename?: 'GeoAccess';
   blocked: Scalars['Boolean'];
@@ -2773,6 +3188,16 @@ export type GlobalSearchV2ResultNftGlobalSearchV2ResultCollectionGlobalSearchV2R
     | GlobalSearchV2ResultCollection
     | GlobalSearchV2ResultNft;
 
+/** A tag the search named, alone or with an artist: "genesis" finds the Genesis tag, "xcopy genesis" finds it for XCOPY. Its items are `listNfts(tags: [slug], artists: [artistId])`. */
+export type GlobalSearchV2ResultTag = {
+  __typename?: 'GlobalSearchV2ResultTag';
+  artistId?: Maybe<Scalars['Int']>;
+  artistName?: Maybe<Scalars['String']>;
+  artistSlug?: Maybe<Scalars['String']>;
+  label: Scalars['String'];
+  slug: Scalars['String'];
+};
+
 export type GlobalSearchV2Results = {
   __typename?: 'GlobalSearchV2Results';
   accounts: Array<GlobalSearchV2ResultAccount>;
@@ -2780,6 +3205,74 @@ export type GlobalSearchV2Results = {
   collections: Array<GlobalSearchV2ResultCollection>;
   editions: Array<GlobalSearchV2ResultEdition>;
   nfts: Array<GlobalSearchV2ResultNft>;
+  tags: Array<GlobalSearchV2ResultTag>;
+};
+
+/** GONDI's live public listings against OpenSea's, in ETH and WETH only: what the All GONDI listings page's top cards show. Shared across visitors for a few minutes. */
+export type GondiListingsComparison = {
+  __typename?: 'GondiListingsComparison';
+  /** Over those NFTs alone, the mean of how much lower the GONDI price is, as a percentage of the OpenSea price. Null when none is cheaper on GONDI. */
+  averageSavingPercent?: Maybe<Scalars['Float']>;
+  /** The NFTs with a live public GONDI ask and no live public OpenSea ask in any currency. */
+  exclusiveListings: Scalars['Int'];
+  /** Up to 3 of the exclusive listings' NFTs, the priciest first. */
+  exclusiveSampleNfts: Array<Nft>;
+  /** The collections with a live GONDI listing whose cheapest live ask is on GONDI, a tie included. */
+  gondiFloorCollections: Scalars['Int'];
+  /** The GONDI-listed NFTs at the floor of those collections whose cheapest live ask is on GONDI: their cheapest GONDI ask is the collection's, ties included. */
+  gondiFloorItems: Scalars['Int'];
+  /** Up to 3 NFTs at a GONDI floor, one per collection, the priciest floors first. */
+  gondiFloorSampleNfts: Array<Nft>;
+  /** The NFTs with a live public GONDI ask, the ones compared. */
+  gondiListings: Scalars['Int'];
+  /** The NFTs whose live public GONDI ask is cheaper than their cheapest live public OpenSea ask. */
+  itemsCheaperOnGondi: Scalars['Int'];
+  /** The NFTs with a live public ask on both GONDI and OpenSea at different prices; an ask listed on OpenSea at its GONDI price does not count. */
+  itemsListedOnBoth: Scalars['Int'];
+  /** Over those NFTs, the median of how much lower the GONDI price is, as a percentage of the OpenSea price; negative when GONDI asks more. Null when no NFT is listed on both at different prices. */
+  medianDiscountPercent?: Maybe<Scalars['Float']>;
+  /** The collections with a live GONDI listing whose cheapest live ask is on OpenSea. */
+  openseaFloorCollections: Scalars['Int'];
+  /** Over those NFTs, OpenSea's prices minus GONDI's, in ETH. */
+  totalDifferenceEth: Scalars['Float'];
+  /** Over those NFTs alone, OpenSea's prices minus GONDI's, in ETH. */
+  totalSavingEth: Scalars['Float'];
+};
+
+/** The deals among GONDI's live public listings, in ETH and WETH only: each NFT's cheapest GONDI ask against its estimated value, its top offer and the loan offers that finance it. Shared across visitors for a few minutes. */
+export type GondiListingsDeals = {
+  __typename?: 'GondiListingsDeals';
+  /** The listings priced at or under the item's top offer. */
+  atOrUnderTopOffer: Scalars['Int'];
+  /** The listings priced under the item's estimated value, the value the VALUATION sort ranks by. */
+  belowValuation: Scalars['Int'];
+  /** The listings a live loan offer finances for any buyer: those the Buy with loan column (LOAN_OUT_OF_POCKET) has a value for. */
+  buyableWithLoan: Scalars['Int'];
+  /** The deepest of those discounts, as a percentage of the estimated value. Null when no listing is under it. */
+  largestValuationDiscountPercent?: Maybe<Scalars['Float']>;
+  /** The least a buyer pays upfront for one of them with the loan, in ETH. Null when no listing is financed. */
+  lowestUpfrontEth?: Maybe<Scalars['Float']>;
+  /** The listings priced at most 5% above the item's top offer, the value the HIGHEST_BID sort ranks by. */
+  nearTopOffer: Scalars['Int'];
+};
+
+/** GONDI's live public listings posted in the last 24 hours, in ETH and WETH only. A listing whose seller had a public ask on the same NFT live in the 30 days before, on any marketplace, is a relist: a price drop when it is cheaper than the lowest of their GONDI asks in its currency, otherwise neither new nor a drop. An ask elsewhere posted less than 10 minutes before the GONDI one is the same listing on both and does not count. Only the NFT's 10 latest asks of any marketplace are searched, so an older ask is not seen. Shared across visitors for a few minutes. */
+export type GondiListingsLastDay = {
+  __typename?: 'GondiListingsLastDay';
+  /** The deepest of those cuts, as a percentage of the earlier lowest ask. Null when there is no price drop. */
+  largestPriceDropPercent?: Maybe<Scalars['Float']>;
+  /** How many collections those listings are in. */
+  newListingCollections: Scalars['Int'];
+  /** Up to 3 of the new listings' NFTs, the priciest first. */
+  newListingSampleNfts: Array<Nft>;
+  /** The listings that are not relists: the seller had no earlier ask on the NFT, on GONDI or elsewhere. */
+  newListings: Scalars['Int'];
+  /** Those listings' prices added up, in ETH. */
+  newListingsValueEth: Scalars['Float'];
+  /** Up to 3 of the price drops' NFTs, the deepest cut first. */
+  priceDropSampleNfts: Array<Nft>;
+  /** The relists cheaper than their seller's lowest earlier ask. */
+  priceDrops: Scalars['Int'];
 };
 
 export type Holder = {
@@ -2933,6 +3426,38 @@ export type ItemLoanOptionEdge = {
   node: ItemLoanOption;
 };
 
+export type ItemReferralReward = Node & {
+  __typename?: 'ItemReferralReward';
+  createdAt: Scalars['DateTime'];
+  currencyAddress: Scalars['Address'];
+  feeAmount: Scalars['BigInt'];
+  id: Scalars['String'];
+  paidAt?: Maybe<Scalars['DateTime']>;
+  paidTxHash?: Maybe<Scalars['String']>;
+  sale: Sale;
+};
+
+export type ItemReferralRewardConnection = {
+  __typename?: 'ItemReferralRewardConnection';
+  edges: Array<ItemReferralRewardEdge>;
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int'];
+};
+
+export type ItemReferralRewardEdge = {
+  __typename?: 'ItemReferralRewardEdge';
+  cursor: Scalars['String'];
+  node: ItemReferralReward;
+};
+
+export type ItemReferralTotal = {
+  __typename?: 'ItemReferralTotal';
+  currencyAddress: Scalars['Address'];
+  earned: Scalars['BigInt'];
+  paid: Scalars['BigInt'];
+  saleCount: Scalars['Int'];
+};
+
 export enum ItemType {
   Edition = 'EDITION',
   OneOfOne = 'ONE_OF_ONE',
@@ -2946,6 +3471,21 @@ export enum ItemVisitType {
   Collection = 'COLLECTION',
   Gallery = 'GALLERY',
   Nft = 'NFT',
+}
+
+/** A language the web app is written in: EN, ZH_CN, ZH_TW, ES, FR, RU, VI, DE, PT, IT or TR. */
+export enum Language {
+  De = 'DE',
+  En = 'EN',
+  Es = 'ES',
+  Fr = 'FR',
+  It = 'IT',
+  Pt = 'PT',
+  Ru = 'RU',
+  Tr = 'TR',
+  Vi = 'VI',
+  ZhCn = 'ZH_CN',
+  ZhTw = 'ZH_TW',
 }
 
 /** How far back the portfolio leaderboard compares ranks; ALL compares with its first day. */
@@ -2984,6 +3524,15 @@ export type LendingMarketCurrencyAmount = {
   symbol: Scalars['String'];
   /** USD value in micro-USD; null when the currency rate is unavailable. */
   usdAmount?: Maybe<Scalars['BigInt']>;
+};
+
+/** The loans initiated over one UTC day. */
+export type LendingMarketDailyOrigination = {
+  __typename?: 'LendingMarketDailyOrigination';
+  /** Midnight UTC of the day. */
+  day: Scalars['DateTime'];
+  /** Initiated principal at current rates, in micro-USD, counted like a period's `originatedUsd`. Null when a loan's initiation snapshot or a currency rate is missing. */
+  originatedUsd?: Maybe<Scalars['BigInt']>;
 };
 
 export enum LendingMarketPeriod {
@@ -3039,6 +3588,8 @@ export type LendingMarketPulse = {
   asOf: Scalars['DateTime'];
   /** Distinct loans originated during the rolling 24 hours. */
   newLoans24h: Scalars['Int'];
+  /** Each UTC day's initiated loan principal, oldest first, over the last 30 days and today so far. */
+  originatedByDay: Array<LendingMarketDailyOrigination>;
   /** Outstanding principal from latest collection samples, in micro-USD. Null if any current currency rate is unavailable. */
   outstandingPrincipalUsd?: Maybe<Scalars['BigInt']>;
   /** Net lender interest paid in the rolling 30 days, valued at payment-time rates, in micro-USD. Null if any rate is unavailable. */
@@ -3143,6 +3694,14 @@ export type Listing = Node & {
   user: User;
 };
 
+/** How a listing posted in the last day compares with its seller's earlier asks on the same NFT, as the All GONDI listings cards count it. */
+export enum ListingChange {
+  /** The seller had no earlier ask on the NFT, live in the last 30 days, in the same currency. */
+  New = 'NEW',
+  /** Cheaper than the lowest of the seller's earlier asks. */
+  PriceDrop = 'PRICE_DROP',
+}
+
 export type ListingConnection = {
   __typename?: 'ListingConnection';
   edges: Array<ListingEdge>;
@@ -3179,6 +3738,19 @@ export type ListingEnding = NeedsActionItem & {
   order: Order;
   /** The id of what the item is about (its loan, listing, trade, auction, wallet link or loan offer), which dismissNeedsAction takes with kind. */
   subjectId: Scalars['String'];
+};
+
+/** Which of the All GONDI listings cards' rules a listing meets, for the tags on its row. Only ETH and WETH asks compare. */
+export type ListingTags = {
+  __typename?: 'ListingTags';
+  /** A GONDI ask under the NFT's estimated value: the discount, as a percentage of that value. Null otherwise. */
+  belowValuationPercent?: Maybe<Scalars['Float']>;
+  /** A GONDI ask under the NFT's cheapest live OpenSea ask: the saving, as a percentage of the OpenSea price. Null otherwise. */
+  cheaperThanOpenSeaPercent?: Maybe<Scalars['Float']>;
+  /** A live public GONDI ask posted in the last day whose seller had no earlier ask on the NFT, on GONDI or elsewhere. */
+  isNew: Scalars['Boolean'];
+  /** A live public GONDI ask posted in the last day that is cheaper than its seller's lowest earlier ask: the cut, as a percentage of that earlier ask. Null otherwise. */
+  priceDropPercent?: Maybe<Scalars['Float']>;
 };
 
 /** A changed OpenSea bid, as `bidUpdates` streams it. A bid saved whole carries every field; a status change (a cancel, a sale or an invalidation) carries only `id`, `status`, `nftId` and `traitId`, and a row whose status is no longer `Active` leaves the table. A bid with neither `nftId` nor `traitId` is a collection bid. No `evmOrder` or `signature`: load the order by `id` to fill it. */
@@ -3810,6 +4382,76 @@ export type LostSourceNotification = Node &
     user: User;
   };
 
+/** A wrap family's or the whole NFT market's days, for the Analytics page. */
+export type MarketAnalytics = {
+  __typename?: 'MarketAnalytics';
+  /** The family's naked collection; null for the whole market. */
+  collectionId?: Maybe<Scalars['Int']>;
+  /** The period's days, oldest first, through yesterday. */
+  days: Array<MarketAnalyticsDay>;
+  /** The family whose `marketCapShare` the days carry: the asked one, or CryptoPunks for the whole market. */
+  marketCapShareCollectionId?: Maybe<Scalars['Int']>;
+  /** The days of the period before, to compare with. */
+  previousDays: Array<MarketAnalyticsDay>;
+};
+
+/** One UTC day of the NFT market, or of one collection's wrap family. */
+export type MarketAnalyticsDay = {
+  __typename?: 'MarketAnalyticsDay';
+  /** Wallets that bought or sold that day. */
+  activeWallets: Scalars['Int'];
+  /** Sales that filled a listing. A sale of unknown origin is neither a buy nor a sell. */
+  buySalesCount: Scalars['Int'];
+  buyVolumeEth: Scalars['Float'];
+  buyVolumeUsd: Scalars['Float'];
+  /** `costBucketsValue` with the day's floor as every item's worth; null on a day without a floor too. */
+  costBucketsFloor?: Maybe<Array<Scalars['Int']>>;
+  /** How many items fall in each bucket of what their holder paid over their Est. value at the day's end, split at 0.5, 0.8, 1, 1.2, 1.5 and 2: seven counts, below 0.5 first. Null for the market and on a day not valued. */
+  costBucketsValue?: Maybe<Array<Scalars['Int']>>;
+  /**
+   * Whether `estimatedValueEth` was back-calculated from a later one rather than recorded on the day. Always false.
+   * @deprecated Every Est. value is the sum of the items' Est. value as of the day's end, so none is back-calculated; this is always false.
+   */
+  estimatedValueBackCalculated: Scalars['Boolean'];
+  /** What the items are worth on GONDI at the day's end, their Est. values summed; for the market, over its collections with a floor that day. */
+  estimatedValueEth?: Maybe<Scalars['Float']>;
+  /** The share, from 0 to 1, of the market's Est. value held by `MarketAnalytics.marketCapShareCollectionId`. */
+  estimatedValueShare?: Maybe<Scalars['Float']>;
+  /** USD per ETH at the day's end, to convert its ETH figures. */
+  ethUsd?: Maybe<Scalars['Float']>;
+  /** The family's lowest listing at the day's end; null for the market. */
+  floorEth?: Maybe<Scalars['Float']>;
+  /** The family's items that existed at the day's end with an Est. value then, which the holder figures count; null for the market and on a day not valued. */
+  holderItems?: Maybe<Scalars['Int']>;
+  /** What the holders of those items had paid by the day's end: each item's last sale before it, its wrapped twins' included, or without one what its mint paid an item, in ETH at its time, and 0 for an item neither sold nor minted at a known price. Free transfers, sales to oneself, round trips, a wrapper's mints and prices thousands of times the item's Est. value that day do not count. Null for the market and on a day not valued. */
+  holdersCostEth?: Maybe<Scalars['Float']>;
+  /** Items whose holder paid less than the day's floor; null for the market, on a day not valued and on a day without a floor. */
+  itemsInProfitFloor?: Maybe<Scalars['Int']>;
+  /** Items whose Est. value at the day's end is above what their holder paid; null for the market and on a day not valued. */
+  itemsInProfitValue?: Maybe<Scalars['Int']>;
+  /** Floor times supply at the day's end, summed over the Collections page's collections for the market. */
+  marketCapEth?: Maybe<Scalars['Float']>;
+  /** The share, from 0 to 1, of the market's market cap held by `MarketAnalytics.marketCapShareCollectionId`. */
+  marketCapShare?: Maybe<Scalars['Float']>;
+  /** Sales that day, leaving out free transfers and sales to oneself. */
+  salesCount: Scalars['Int'];
+  /** Sales that filled an offer. */
+  sellSalesCount: Scalars['Int'];
+  sellVolumeEth: Scalars['Float'];
+  sellVolumeUsd: Scalars['Float'];
+  /** The day's start, in UTC. */
+  timestamp: Scalars['DateTime'];
+  /** The family's best collection offer at the day's end, fees included; null for the market or without one. */
+  topOfferEth?: Maybe<Scalars['Float']>;
+  /** Wallets the day's purchases settled in. */
+  uniqueBuyers: Scalars['Int'];
+  uniqueSellers: Scalars['Int'];
+  /** What the day's sales fetched, each in ETH at its time. */
+  volumeEth: Scalars['Float'];
+  /** What the day's sales fetched, each in USD at its time. */
+  volumeUsd: Scalars['Float'];
+};
+
 export type MarketDepthLevel = {
   __typename?: 'MarketDepthLevel';
   priceNative: Scalars['Float'];
@@ -3875,6 +4517,7 @@ export enum MarketPlaceType {
   Nftx = 'NFTX',
   NftStrategy = 'NFT_STRATEGY',
   OpenSea = 'OPEN_SEA',
+  Oswiki = 'OSWIKI',
   SuperRare = 'SUPER_RARE',
   X2Y2 = 'X2Y2',
 }
@@ -4061,6 +4704,8 @@ export type Mutation = {
   addRecipientWallet: RecipientWallet;
   /** Withdraws the viewer's auction while it has no bids. */
   cancelSaleAuction: SaleAuction;
+  /** Cancels the signed-in maker's open trade-in without a transaction: GONDI's zone no longer signs a fill of it. */
+  cancelTradeIn: Scalars['Boolean'];
   /** Cancels the caller's trade orders that have `cancelsOffChain` without a transaction, and returns the ids of the rest with the calldata of their Seaport on-chain cancel. */
   cancelTradeOrders: CancelTradeOrdersResult;
   /** Finishes proving the caller's X account with the `code` and `state` X sent back. Errors TWITTER_VERIFICATION_EXPIRED when the sign-in is unknown or older than ten minutes, TWITTER_VERIFICATION_FAILED when X refuses it. */
@@ -4129,6 +4774,8 @@ export type Mutation = {
   nameRecipientWallet: RecipientWallet;
   /** Bids the viewer's silent maximum on a sale auction. Called without a signature it returns a SignatureRequest: sign its typedData and call again with the signature and the typedData's startTime set. The result carries the auction as it stands and the ledger rows the bid added. */
   placeSaleAuctionBid: SaleAuctionBidResultSignatureRequest;
+  /** Prepares the mint of one token of a drop with a loan on it, for the signed-in wallet. Returns a SignatureRequest for `emitSignature` first: sign its `typedData`, then call again with the same input, the signature, and `tokenId` set to the typed data's `tokenId`, to receive the DropMintWithLoanFill to send. Nothing is stored. Refused when the artist has not allowed the offers' purchase bundler as a payer of the drop (`Drop.mintWithLoanEnabled`, `Drop.loanPayers`). */
+  prepareDropMintWithLoan: DropMintWithLoanFillSignatureRequest;
   /** Publishes a bid on one NFT that a loan pays for when its owner accepts. Returns a SignatureRequest for `emitSignature` first: sign its `typedData`, then call again with the same input and the signature to receive the BidWithLoanOrder. */
   publishBidWithLoanOrder: BidWithLoanOrderSignatureRequest;
   /** Creates multiple NFT trade orders with a single signature. First call (no signature in bulk_input) returns a SignatureRequest. Sign the typedData and call again with signature set. Returns BulkNFTOrdersResult on success. */
@@ -4149,11 +4796,16 @@ export type Mutation = {
   publishOrderForTrait: TraitOrderSignatureRequest;
   /** Creates a sell and repay loan order. Sell and repay orders are orders to sell an NFT and use that money to repay a loan leaving the rest for the borrower. This method could return a SignatureRequest in __typename in which case you have to use this method again with the same input but you have to sign the 'typedData' response attribute and store it in the 'key' response attribute. You will have to do this process two times since multiple signatures are required. You should receive an SellAndRepayOrder if everything went well. Refer to gondi-js examples for more details Platform fees are added to the fees array if not present.on how to sign it and pay the order. */
   publishSellAndRepayOrder: SellAndRepayOrderSignatureRequestExtraSeaportData;
+  /** Sends a trade-in request: the maker's NFTs plus an amount for any one NFT of a wanted set. Like publishDealOrder, it may return a SignatureRequest: sign its typedData and call again with the same input, the signature in `signature` and the fee the signed order carries in `fee`. */
+  publishTradeInRequest: TradeInRequestSignatureRequest;
   /** Count one open of a published gallery. Opens by the gallery's own account and of drafts are not counted; returns whether it counted. */
   recordGalleryVisit: Scalars['Boolean'];
   /** Count an open of a short import link (gondi.xyz/i/<code>), reported by the page it lands on once it has rendered in a browser, so a link preview's fetch is never counted. A reload within a minute counts once; returns whether this open counted. */
   recordImportShortLinkOpen: Scalars['Boolean'];
+  /** Record that the signed-in user opened an item through another user's item referral link. A buy of the item on GONDI within the program's window then earns that user GONDI's sale fee. Opening one's own link, or a liquidity program item, records nothing. */
+  recordItemReferral?: Maybe<Scalars['Void']>;
   recordItemVisit: Scalars['Boolean'];
+  refreshAccessToken: Scalars['String'];
   /** Refreshes NFT metadata and image */
   refreshNftMetadata: Nft;
   /** Register a native app's push registration token (FCM's on Android) under the wallet you are signed in with, so your account's alerts can be pushed to that phone. Call it on every app start: a token registered before moves to the wallet that registers it last, and a wallet keeps the 10 it registered or refreshed last. Only ANDROID tokens are pushed for now: an IOS token is stored but sent nothing until the iOS push transport is decided. Returns true once it is stored. */
@@ -4175,6 +4827,8 @@ export type Mutation = {
   removeRenegotiationRequest: RenegotiationRequest;
   /** Removes a loan top-up request. */
   removeTopUpRequest: TopUpRequest;
+  /** Mark a drop draft ready for GONDI's review, which alerts GONDI's staff. Asking again keeps the first request; GONDI reopening an approved drop clears it. Refused once GONDI approved the drop. */
+  requestDropReview: Drop;
   resendVerificationEmail?: Maybe<Scalars['Void']>;
   /** Save a compact item browse list under its key, the first 16 URL-safe base64 characters of the list's SHA-256. Saving the same list again does nothing; a key that is not the list's is refused. */
   saveItemBrowseList?: Maybe<Scalars['Void']>;
@@ -4194,6 +4848,8 @@ export type Mutation = {
   setMinimumOfferAmount?: Maybe<Scalars['Float']>;
   /** Override the watch-notification switch for one NFT your account watches, or pass null to clear the override so the NFT follows the switch again. An NFT it does not watch fails with NOT_FOUND; unwatching drops the override. */
   setNftWatchNotifications?: Maybe<Scalars['Void']>;
+  /** Write the account's notifications in this language from now on, on every wallet linked to it: the language the web app shows. Returns the language now in force. */
+  setNotificationLanguage: Language;
   /** Turn notification events on or off per channel, from the wallet you are signed in with. Every wallet linked to yours then reads the same choices. Returns the preferences now in force. */
   setNotificationPreferences: Array<NotificationPreference>;
   setReferral?: Maybe<Scalars['Void']>;
@@ -4275,6 +4931,10 @@ export type MutationAddRecipientWalletArgs = {
 
 export type MutationCancelSaleAuctionArgs = {
   auctionId: Scalars['Int'];
+};
+
+export type MutationCancelTradeInArgs = {
+  id: Scalars['String'];
 };
 
 export type MutationCancelTradeOrdersArgs = {
@@ -4424,6 +5084,10 @@ export type MutationPlaceSaleAuctionBidArgs = {
   bidInput: PlaceSaleAuctionBidInput;
 };
 
+export type MutationPrepareDropMintWithLoanArgs = {
+  mintInput: DropMintWithLoanInput;
+};
+
 export type MutationPublishBidWithLoanOrderArgs = {
   orderInput: BidWithLoanOrderInput;
 };
@@ -4464,6 +5128,10 @@ export type MutationPublishSellAndRepayOrderArgs = {
   orderInput: NftOrderInput;
 };
 
+export type MutationPublishTradeInRequestArgs = {
+  input: TradeInRequestInput;
+};
+
 export type MutationRecordGalleryVisitArgs = {
   galleryId: Scalars['Int'];
   turnstileToken: Scalars['String'];
@@ -4471,6 +5139,11 @@ export type MutationRecordGalleryVisitArgs = {
 
 export type MutationRecordImportShortLinkOpenArgs = {
   code: Scalars['String'];
+};
+
+export type MutationRecordItemReferralArgs = {
+  nftId: Scalars['Int'];
+  sharerId: Scalars['Int'];
 };
 
 export type MutationRecordItemVisitArgs = {
@@ -4527,6 +5200,10 @@ export type MutationRemoveTopUpRequestArgs = {
   loanId: Scalars['String'];
 };
 
+export type MutationRequestDropReviewArgs = {
+  dropId: Scalars['Int'];
+};
+
 export type MutationResendVerificationEmailArgs = {
   userId: Scalars['Int'];
 };
@@ -4574,6 +5251,10 @@ export type MutationSetMinimumOfferAmountArgs = {
 export type MutationSetNftWatchNotificationsArgs = {
   enabled?: InputMaybe<Scalars['Boolean']>;
   nftId: Scalars['Int'];
+};
+
+export type MutationSetNotificationLanguageArgs = {
+  language: Language;
 };
 
 export type MutationSetNotificationPreferencesArgs = {
@@ -4702,12 +5383,16 @@ export type Nft = Node & {
   erc1155TotalBalance: Scalars['BigInt'];
   /** When the ENS name this NFT stands for expires. From then on it cannot be transferred until it is renewed, and the orders on it are taken down for good. Null for an NFT that is not an ENS name. */
   expirationDate?: Maybe<Scalars['DateTime']>;
+  /** The item's genre: its own for an item on a contract that mints many artists' works (SuperRare, Foundation, KnownOrigin...), its collection's otherwise. Null when neither has one. */
+  genre?: Maybe<Genre>;
   id: Scalars['String'];
   image?: Maybe<Asset>;
   isExcluded?: Maybe<Scalars['Boolean']>;
   isFlagged?: Maybe<Scalars['Boolean']>;
   /** Whether any wallet of the authenticated user's account follows this NFT. False when anonymous. */
   isFollowed: Scalars['Boolean'];
+  /** Copies the token was issued with on its original chain, as its metadata's `Total Supply` trait states, to the nearest whole copy. For an Emblem Vault card it counts the copies still on Bitcoin, which erc1155Supply does not, and it does not drop when copies are burned. Null when the metadata states none, the value is not a positive number, or the token is not an ERC1155. */
+  issuedSupply?: Maybe<Scalars['BigInt']>;
   itemType?: Maybe<ItemType>;
   listed?: Maybe<Listing>;
   /**
@@ -4744,9 +5429,15 @@ export type Nft = Node & {
   priceCurrencyAddress?: Maybe<Scalars['Address']>;
   rarityRank?: Maybe<Scalars['Int']>;
   rarityScore?: Maybe<Scalars['Float']>;
+  /** The royalties a sale of this NFT may pay. On a shared contract such as SuperRare's, each token's own, read from the Royalty Registry engine, and null when the engine cannot be read; otherwise its collection's active royalties. */
+  royalties?: Maybe<Array<Royalty>>;
   /** The NFT's auction in progress, if any. */
   saleAuction?: Maybe<SaleAuction>;
+  /** Ids of the GONDI user vaults whose only contents are copies of this NFT, no other NFT and no ERC-20 balance, newest first and burned vaults included. An ERC-1155 token is only borrowed against inside a vault, so its loans and the sales of its vaulted copies are events on these vaults. Empty when no vault holds only this NFT. */
+  singleItemVaultIds: Array<Scalars['Int']>;
   statistics: NftStatistics;
+  /** The curated tags the item carries: its own, its edition's and its collection's, such as Genesis on an artist's first mint. */
+  tags: Array<Tag>;
   tokenId: Scalars['BigInt'];
   traits: Array<Trait>;
   url?: Maybe<Scalars['String']>;
@@ -4861,12 +5552,61 @@ export type NftPriceSample = Node & {
   bestOfferForBuyWithLoan?: Maybe<Offer>;
   currencyAddress: Scalars['Address'];
   id: Scalars['String'];
+  listingTags: ListingTags;
   order: Order;
   orderId: Scalars['Int64'];
   surveyedId: Scalars['Int'];
   taker: Scalars['Address'];
   timestamp: Scalars['Int'];
   value: Scalars['BigInt'];
+};
+
+export enum NativeOrderChange {
+  Cancelled = 'CANCELLED',
+  Created = 'CREATED',
+  Executed = 'EXECUTED',
+  Invalidated = 'INVALIDATED',
+  Revalidated = 'REVALIDATED',
+}
+
+export type NativeOrderUpdate = {
+  __typename?: 'NativeOrderUpdate';
+  blockchain: Scalars['String'];
+  change: NativeOrderChange;
+  collectionId: Scalars['Int'];
+  /** The contract the order trades on: a wrapped collection's wrapper. */
+  contractAddress: Scalars['Address'];
+  currencyAddress: Scalars['Address'];
+  /** What a descending listing asks at `expiration`, its price falling linearly from `price` at `startTime`; null for a fixed price. */
+  endPrice?: Maybe<Scalars['BigInt']>;
+  /** The order's Seaport parameters, to fill it with `signature`; integers kept as strings across JavaScript JSON parsing when requested. */
+  evmOrder?: Maybe<Scalars['JSON']>;
+  executions: Scalars['Int'];
+  expiration: Scalars['DateTime'];
+  fees: Scalars['BigInt'];
+  isAsk: Scalars['Boolean'];
+  maker: Scalars['Address'];
+  /** The marketplace contract that fills the order. */
+  marketPlaceAddress: Scalars['Address'];
+  maxExecutions: Scalars['Int'];
+  netAmount: Scalars['BigInt'];
+  orderId: Scalars['String'];
+  /** The order's kind, as `Order.orderType` names it: single_nft_order, collection_order, trait_order and so on. */
+  orderType: Scalars['String'];
+  /** The order's hash. */
+  originalId: Scalars['Hash'];
+  price: Scalars['BigInt'];
+  signature: Scalars['Signature'];
+  /** The order's collection slug. */
+  slug: Scalars['String'];
+  startTime: Scalars['DateTime'];
+  taker: Scalars['Address'];
+  /** The token the order names; null for a collection, trait or set bid. */
+  tokenId?: Maybe<Scalars['BigInt']>;
+};
+
+export type NativeOrderUpdateEvmOrderArgs = {
+  integerStrings?: Scalars['Boolean'];
 };
 
 /** Something the viewer has to act on, pinned in the notification panel until it is done or lapses. Read from live state, not from notifications, so marking notifications read leaves it in place. */
@@ -5131,13 +5871,35 @@ export type NftValuation = {
   value: Scalars['Float'];
 };
 
+/** Ranges, in ETH, on the values the listings table shows for each NFT. An absent range filters nothing; a set one drops the NFTs without that value. */
+export type NftValueRangesInput = {
+  /** What a buyer pays upfront for the best ask with the best loan offer, the value the LOAN_OUT_OF_POCKET sort ranks by. Requires withAsksConfig.withPrice, whose currencyAddresses and forTaker pick the ask. */
+  buyWithLoanOutOfPocket?: InputMaybe<Interval>;
+  /** The highest net bid (item, collection or trait) the HIGHEST_BID sort ranks by. */
+  highestBid?: InputMaybe<Interval>;
+  /** The valuation snapshot the VALUATION sort ranks by. */
+  valuation?: InputMaybe<Interval>;
+};
+
 export type NftWithAsksConfigInput = {
+  /** If true, it will only return the NFTS whose best ask is at or below their collection's floor, the cheapest ask across marketplaces as Collection.statistics.floorPrice reports it. Only asks and floors in ETH or WETH compare. */
+  atCollectionFloor?: InputMaybe<Scalars['Boolean']>;
   /** If enabled, it will only return the NFTS back on the market, leaving out NFTS without asks. Requires 1 to 3 `slugs`. */
   backOnTheMarket?: InputMaybe<BackOnTheMarketInput>;
+  /** If true, it will only return the NFTS whose best ask is priced under their estimated value, the valuation the VALUATION sort ranks by. Only asks in ETH or WETH compare. */
+  belowValuation?: InputMaybe<Scalars['Boolean']>;
+  /** If true, it will only return the NFTS whose best ask is on GONDI and cheaper than the NFT's cheapest live public OpenSea ask, the items the All GONDI listings Cheaper than OpenSea card compares. Only asks in ETH or WETH compare. */
+  cheaperThanOpenSea?: InputMaybe<Scalars['Boolean']>;
   currencyAddresses?: InputMaybe<Array<Scalars['Address']>>;
+  /** If true, it will only return the NFTS whose best ask is on GONDI and that have no live public OpenSea ask in any currency, the items the All GONDI listings Exclusive card counts. Only asks in ETH or WETH compare. */
+  exclusiveToGondi?: InputMaybe<Scalars['Boolean']>;
   forTaker?: InputMaybe<Scalars['Address']>;
   listedSince?: InputMaybe<Scalars['DateTime']>;
+  /** If set, it will only return the NFTS whose best ask is a GONDI ask posted in the last 24 hours that is new or a price drop, by the rule the All GONDI listings New today and Fresh price drops cards count with. A relist at or above the seller's earlier GONDI low, or an item the seller listed elsewhere before, is neither. Only asks in ETH or WETH compare. */
+  listingChange?: InputMaybe<ListingChange>;
   marketplaces?: InputMaybe<Array<MarketPlaceType>>;
+  /** If true, it will only return the NFTS whose best ask is priced at most 5% above their top offer, the highest net bid the HIGHEST_BID sort ranks by. Only asks in ETH or WETH compare. */
+  nearTopOffer?: InputMaybe<Scalars['Boolean']>;
   price?: InputMaybe<BigIntInterval>;
   withPrice?: InputMaybe<Scalars['Boolean']>;
 };
@@ -5145,6 +5907,8 @@ export type NftWithAsksConfigInput = {
 export enum NftsSortField {
   /** When the wallets of ownersFilter.owners received the NFT, by the rule of NFT.acquiredAt; NFTs without a recorded arrival go last. Requires ownersFilter.owners. */
   AcquiredAt = 'ACQUIRED_AT',
+  /** The floor of the NFT's collection in ETH, the lowest across its wrap family as Collection.statistics.floorPrice reports it; NFTs whose collection has no floor go last. */
+  CollectionFloor = 'COLLECTION_FLOOR',
   HighestBid = 'HIGHEST_BID',
   LastSaleDate = 'LAST_SALE_DATE',
   LastSalePrice = 'LAST_SALE_PRICE',
@@ -5196,6 +5960,7 @@ export enum NotificationChannel {
   Email = 'EMAIL',
   InApp = 'IN_APP',
   Push = 'PUSH',
+  Telegram = 'TELEGRAM',
 }
 
 export type NotificationConnection = {
@@ -5213,6 +5978,7 @@ export type NotificationEdge = {
 
 /** What a user switches notifications on and off by, one channel at a time. A notification that is always delivered belongs to none. */
 export enum NotificationEvent {
+  ArtistDrop = 'ARTIST_DROP',
   AuctionEnded = 'AUCTION_ENDED',
   AuctionSettled = 'AUCTION_SETTLED',
   AuctionStarted = 'AUCTION_STARTED',
@@ -5221,6 +5987,7 @@ export enum NotificationEvent {
   BuyOffer = 'BUY_OFFER',
   CollectionOfferFilled = 'COLLECTION_OFFER_FILLED',
   LiquidityReward = 'LIQUIDITY_REWARD',
+  ListingEnded = 'LISTING_ENDED',
   ListingImport = 'LISTING_IMPORT',
   LoanDefaulted = 'LOAN_DEFAULTED',
   LoanExtended = 'LOAN_EXTENDED',
@@ -5261,6 +6028,7 @@ export type NotificationPreferenceInput = {
 
 export enum NotificationType {
   ActiveOfferNotification = 'ACTIVE_OFFER_NOTIFICATION',
+  ArtistDropNotification = 'ARTIST_DROP_NOTIFICATION',
   AskCancelledNotification = 'ASK_CANCELLED_NOTIFICATION',
   AskCreatedNotification = 'ASK_CREATED_NOTIFICATION',
   AuctionBidConfirmationNotification = 'AUCTION_BID_CONFIRMATION_NOTIFICATION',
@@ -5273,6 +6041,8 @@ export enum NotificationType {
   DealExpirationReminderNotification = 'DEAL_EXPIRATION_REMINDER_NOTIFICATION',
   DealNotification = 'DEAL_NOTIFICATION',
   EditionLoanOffersHiddenNotification = 'EDITION_LOAN_OFFERS_HIDDEN_NOTIFICATION',
+  FeeFreeTicketEarnedNotification = 'FEE_FREE_TICKET_EARNED_NOTIFICATION',
+  FeeFreeTicketExpiringNotification = 'FEE_FREE_TICKET_EXPIRING_NOTIFICATION',
   LinkWalletAcceptedNotification = 'LINK_WALLET_ACCEPTED_NOTIFICATION',
   LinkWalletRequestedNotification = 'LINK_WALLET_REQUESTED_NOTIFICATION',
   LiquidityRewardNotification = 'LIQUIDITY_REWARD_NOTIFICATION',
@@ -5296,6 +6066,7 @@ export enum NotificationType {
   SaleNotification = 'SALE_NOTIFICATION',
   SetNftNotification = 'SET_NFT_NOTIFICATION',
   TopUpRequestedNotification = 'TOP_UP_REQUESTED_NOTIFICATION',
+  TradeInRequestNotification = 'TRADE_IN_REQUEST_NOTIFICATION',
   UnderfundedOfferNotification = 'UNDERFUNDED_OFFER_NOTIFICATION',
   WatchedNftNotification = 'WATCHED_NFT_NOTIFICATION',
 }
@@ -5638,6 +6409,8 @@ export enum OrderMatchMode {
 export enum OrderModel {
   Deal = 'DEAL',
   Order = 'ORDER',
+  /** A trade-in request, filled by giving one NFT it wants (`nftId`): `getOrderSaleCalldata` returns Seaport `fulfillAdvancedOrder` calldata signed by GONDI's zone for the taker, who pays the amount the request asks plus GONDI's fee in WETH and approves the NFT and WETH to the operator of the NFT collection's conduit. Refused while trade-ins are off. */
+  TradeIn = 'TRADE_IN',
 }
 
 export enum OrderSide {
@@ -6187,6 +6960,8 @@ export type PushSubscriptionInput = {
 /** Query for the lending module */
 export type Query = {
   __typename?: 'Query';
+  /** The collections `marketAnalytics` covers, in the order the Analytics page offers them. */
+  analyticsCollections: Array<Collection>;
   collectionMarketDepth: CollectionMarketDepth;
   /** Adds up the collections `listCollections` returns for the same filters, or with `watchlist` those the signed-in wallet follows, over a period: market cap, volume, the top floor gainer and loser, and their daily history. */
   collectionsSnapshot: CollectionsSnapshot;
@@ -6205,6 +6980,8 @@ export type Query = {
   getArtist?: Maybe<Artist>;
   /** Get an artist by slug. */
   getArtistBySlug?: Maybe<Artist>;
+  /** The artists market over the period, the summary above the artists ranking. `artistType` and `ids` narrow it to the artists `listArtists` lists with the same arguments. ALL is computed once a day rather than live, so it may lag by a day, and is null for `ids` and before its first daily run. */
+  getArtistsMarketSummary?: Maybe<ArtistsMarketSummary>;
   /** The two transactions that accept a bid with loan, for the owner of the NFT it is addressed to. */
   getBidWithLoanFill: BidWithLoanFill;
   /** Get the borrowing power for a list of borrowers.Borrowing power is the sum of the best offer per NFT the borrower has.The best offer is the offer with the highest net principal.Returns the normalized sum in ETH equivalent (float). */
@@ -6228,8 +7005,13 @@ export type Query = {
   getDropMintEligibility: Array<DropMintEligibility>;
   /** Get an edition by its slug. */
   getEditionBySlug: Edition;
+  /** Whether a fee-free ticket of the authenticated wallet waives the GONDI fee when it takes an order: buying a listing or selling into a bid. */
+  getFeeFreeTicketEligibility: FeeFreeTicketEligibility;
+  /** The authenticated wallet's fee-free tickets: the live ones and every way to earn one. */
+  getFeeFreeTickets: FeeFreeTicketWallet;
   getFeedId: Scalars['String'];
   getFulfillManyOrdersCalldata: Array<FulfillManyOrdersCalldata>;
+  getItemReferralTotals: Array<ItemReferralTotal>;
   /** Current lending principal and lender interest snapshot. */
   getLendingMarketPulse: LendingMarketPulse;
   /** The liquidity program's collections by 30-day GONDI and OpenSea sales volume, highest first. */
@@ -6280,11 +7062,19 @@ export type Query = {
   getWalletFollowStats: WalletFollowStats;
   getWalletHoldingsSummary: WalletHoldingsSummary;
   getWalletLendingSummary: WalletLendingSummary;
+  /** What the wallets' active, visible loan offers and renegotiations add up to: how many there are, the principal offered per currency (most offers first), how many expire within 24 hours and how many their lender cannot fund right now. Each count matches listNftOffersAndRenegotiations with statuses [ACTIVE], hidden false and the matching only filter. At most 10 wallets. */
+  getWalletLoanOffersSummary: WalletLoanOffersSummary;
   /** Purchases, sales, borrows and lends from fromTimestamp to toTimestamp (each open when unset), in USD at current rates, plus their daily counts: over the last year, or with toTimestamp over that period, at most 366 days back from it. Only what crosses the wallets' boundary counts: a sale between two of the wallets is neither side, a sale's buying side is its buyer and the wallet the buyer moved the item on to within the hour (see Sale.forwardTransfers), and a borrow or lend is valued at the principal lent across it. A loan counts once per side, dated and valued when principal first crossed the boundary (normally its origination, otherwise the refinance that first moved principal across it); later refinances and renegotiations add nothing. At most 10 wallets. */
   getWalletTradingSummary: WalletTradingSummary;
   globalSearch: Array<GlobalSearchResult>;
   globalSearchV2: GlobalSearchV2Results;
-  /** The home hero: the market's best listings across the largest collections. The first may be a rare listing a GONDI loan mostly pays for, one may be a CryptoPunk, and the rest are rarity floors, the cheapest way to own at least that much rarity. Ranked every few minutes; a listing shows only while it is still a live public ask. `first` is capped at 8. */
+  /** How GONDI's live listings compare with OpenSea's: the discount on the items listed on both and who holds each collection's floor. Shared across visitors for a few minutes. */
+  gondiListingsComparison: GondiListingsComparison;
+  /** The deals among GONDI's live listings: the ones under their estimated value, near their top offer, and buyable with a loan. Shared across visitors for a few minutes. */
+  gondiListingsDeals: GondiListingsDeals;
+  /** GONDI's live listings posted in the last 24 hours: the new ones and the price drops, relists left out. Shared across visitors for a few minutes. */
+  gondiListingsLastDay: GondiListingsLastDay;
+  /** The home hero: the market's best listings across the largest collections. The first may be a rare listing a GONDI loan mostly pays for, one may be a CryptoPunk, and the rest are rarity floors, the cheapest way to own at least that much rarity. Ranked every few minutes; a listing shows only while it is still a live public ask. `first` is capped at 10. */
   homeOpportunities: Array<HomeOpportunity>;
   /** The wallet and tags behind the code of a short import link (gondi.xyz/i/<code>); null for a code nobody was sent. */
   importShortLink?: Maybe<ImportShortLink>;
@@ -6335,6 +7125,8 @@ export type Query = {
   listCollectionsWithLoans: CollectionConnection;
   listCurrencies: CurrencyConnection;
   listDeals: DealConnection;
+  /** The mints of one artist drop, the last one indexed first. A drop the viewer may not open is not found. */
+  listDropMints: DropMintConnection;
   /** Artist drops, newest first: every approved drop, plus the drafts of the artists the authenticated wallet manages. `statuses` and `artistId` narrow the list. */
   listDrops: DropConnection;
   /** Editions any wallet of your account follows, most recently followed first. An edition followed from two of your wallets appears once. */
@@ -6349,6 +7141,9 @@ export type Query = {
   listEvents: EventConnection;
   /** The galleries directory: every profile's published galleries that show at least one work. Most recently published first unless `sortBy` says otherwise; ties go to the most recently published. */
   listGalleries: GalleryConnection;
+  /** The collections whose items earn no item referral reward: the liquidity program's collections and their wrappers. */
+  listItemReferralExcludedCollectionIds: Array<Scalars['Int']>;
+  listItemReferralRewards: ItemReferralRewardConnection;
   listListings: ListingConnection;
   listListingsForSale: OrderConnection;
   /**
@@ -6409,10 +7204,14 @@ export type Query = {
   listSitemapNfts: SitemapNftConnection;
   /** List all sources. Sources are the lender/s of a loan. Lost sources on the other hand are the lender/s that have lost a loan because of renegotiation or refinance. When a renegotiation or refinance happens, the sources compromised turn into lost sources and new sources appear. */
   listSources: SourceLostSourceConnection;
+  /** Open trade-in requests that would take an NFT these owners hold, or this NFT: one match per request and NFT, newest request first. Each NFT is one the request wants and does not exclude, that can be traded, and that its maker does not hold. Pass owners or nftId. Matches are public, as the requests and who holds what are. */
+  listTradeInMatches: TradeInMatchConnection;
+  /** Trade-in requests wanting an NFT of a collection, or sent by these makers, newest first. Requests are public. */
+  listTradeInRequests: TradeInRequestConnection;
   listUsers: UserConnection;
-  /** The wallets' flips (see listWalletFlips) totalled per collection, most flipped first. fromTimestamp keeps the flips sold from then on, whenever they were bought. At most 10 wallets. */
+  /** The wallets' flips (see listWalletFlips) totalled per collection, most flipped first. fromTimestamp and toTimestamp keep the flips sold in that period, each bound inclusive and open when unset, whenever they were bought. At most 10 wallets. */
   listWalletFlipCollections: Array<WalletFlipCollection>;
-  /** Items the wallets bought and later sold, newest sale first by default. Each sale by the wallets pairs with the item's latest earlier sale not between two of them, when one of them bought it there; an item that arrived otherwise (mint, transfer, foreclosure, P2P trade) is left out. Proceeds are net of the fees of the order the sale filled when it is known, and each side is valued in ETH at its own time. collectionIds keeps the flips sold in those collections (an empty list keeps none) and fromTimestamp those sold from then on, whenever they were bought. At most 10 wallets. */
+  /** Items the wallets bought and later sold, newest sale first by default. Each sale by the wallets pairs with the item's latest earlier sale not between two of them, when one of them bought it there; an item that arrived otherwise (mint, transfer, foreclosure, P2P trade) is left out. Proceeds are net of the fees of the order the sale filled when it is known, and each side is valued in ETH at its own time. collectionIds keeps the flips sold in those collections (an empty list keeps none) and fromTimestamp and toTimestamp those sold in that period, each bound inclusive and open when unset, whenever they were bought. At most 10 wallets. */
   listWalletFlips: WalletFlipConnection;
   /** Wallets following this wallet, newest follow first. The wallet's owner gets the followers of every wallet linked to it; everyone else gets this address alone, since which wallets are linked is private. `first` is capped at 100. */
   listWalletFollowers: Array<WalletFollowEntry>;
@@ -6420,6 +7219,8 @@ export type Query = {
   listWalletFollowing: Array<WalletFollowEntry>;
   /** Listings a GONDI loan can buy, each with the open offer that lends the most on it, ranked by the largest loan or the highest loan-to-value. Highest LTV includes at most three per collection or wrap family, depending on grouping; Largest Loan has no collection cap. `first` is capped at 50. */
   loanDeals: Array<LoanDeal>;
+  /** A tracked collection's wrap family's market, or the whole NFT market's without `collectionId`, day by day over `period` through yesterday, with the period before to compare with. Only the collections `analyticsCollections` lists are tracked. */
+  marketAnalytics: MarketAnalytics;
   me?: Maybe<User>;
   /** The viewer's account's minimum offer amount, in US dollars: loan and buy offers on its items worth less notify it on no channel. Null when there is none. */
   minimumOfferAmount?: Maybe<Scalars['Float']>;
@@ -6440,6 +7241,10 @@ export type Query = {
   previewRenegotiationCompetition: LoanOfferCompetitionPreview;
   /** The Telegram chat the viewer's account gets its notifications in, or null when no wallet of the account linked one. */
   telegramConnection?: Maybe<TelegramConnection>;
+  /** The most valuable trade executed over a period, valued as `TopTrade` says; null when none was. Shared across visitors for a few minutes. */
+  topTrade?: Maybe<TopTrade>;
+  /** Who a trade-in request would reach before it is sent: the NFTs it wants that someone other than the signed-in maker holds, their owners, and how many of those NFTs its offer beats. */
+  tradeInReach: TradeInReach;
   /** The key a browser subscribes to this server's push messages with, as the `applicationServerKey` of `PushManager.subscribe()`. Null when the server has none configured. */
   webPushPublicKey?: Maybe<Scalars['String']>;
   /** Whether the viewer's account is new and how far it got in the first-connect welcome, across its linked wallets. */
@@ -6504,6 +7309,13 @@ export type QueryGetArtistArgs = {
 /** Query for the lending module */
 export type QueryGetArtistBySlugArgs = {
   slug: Scalars['String'];
+};
+
+/** Query for the lending module */
+export type QueryGetArtistsMarketSummaryArgs = {
+  artistType?: InputMaybe<ArtistType>;
+  ids?: InputMaybe<Array<Scalars['Int']>>;
+  period: ArtistStatsPeriod;
 };
 
 /** Query for the lending module */
@@ -6588,6 +7400,12 @@ export type QueryGetEditionBySlugArgs = {
 };
 
 /** Query for the lending module */
+export type QueryGetFeeFreeTicketEligibilityArgs = {
+  orderIdInt64: Scalars['Int64'];
+  referredPurchase?: Scalars['Boolean'];
+};
+
+/** Query for the lending module */
 export type QueryGetFulfillManyOrdersCalldataArgs = {
   orderIds: Array<Scalars['Int64']>;
   recipient?: InputMaybe<Scalars['Address']>;
@@ -6618,6 +7436,7 @@ export type QueryGetMarketOverviewArgs = {
 
 /** Query for the lending module */
 export type QueryGetNftByContractAddressAndTokenIdArgs = {
+  blockchain?: InputMaybe<BlockchainEnum>;
   contractAddress: Scalars['Address'];
   tokenId: Scalars['BigInt'];
 };
@@ -6640,7 +7459,9 @@ export type QueryGetOrderSaleCalldataArgs = {
   nftId?: InputMaybe<Scalars['Int']>;
   orderId?: InputMaybe<Scalars['Int']>;
   orderIdInt64?: InputMaybe<Scalars['Int64']>;
+  referredPurchase?: InputMaybe<Scalars['Boolean']>;
   taker?: InputMaybe<Scalars['Address']>;
+  useFeeFreeTicket?: InputMaybe<Scalars['Boolean']>;
 };
 
 /** Query for the lending module */
@@ -6774,6 +7595,11 @@ export type QueryGetWalletHoldingsSummaryArgs = {
 export type QueryGetWalletLendingSummaryArgs = {
   address: Scalars['Address'];
   role: WalletLendingRole;
+};
+
+/** Query for the lending module */
+export type QueryGetWalletLoanOffersSummaryArgs = {
+  addresses: Array<Scalars['Address']>;
 };
 
 /** Query for the lending module */
@@ -7039,6 +7865,7 @@ export type QueryListCollectionsArgs = {
   excludeCollections?: InputMaybe<Array<Scalars['Int']>>;
   excludeGondiUserVault?: InputMaybe<Scalars['Boolean']>;
   first?: InputMaybe<Scalars['Int']>;
+  floorMatchesSales?: Scalars['Boolean'];
   floorPrice?: InputMaybe<Interval>;
   forWallets?: InputMaybe<ForWalletsInput>;
   itemTypes?: InputMaybe<Array<ItemType>>;
@@ -7046,6 +7873,7 @@ export type QueryListCollectionsArgs = {
   searchTerm?: InputMaybe<Scalars['String']>;
   sortBy?: InputMaybe<Array<CollectionSortInput>>;
   standards?: InputMaybe<Array<TokenStandardType>>;
+  tags?: InputMaybe<Array<Scalars['String']>>;
   volume?: InputMaybe<CollectionVolumeFilterInput>;
   withAsks?: InputMaybe<WithAsksInput>;
   withListings?: InputMaybe<Scalars['Boolean']>;
@@ -7083,6 +7911,13 @@ export type QueryListDealsArgs = {
   sortBy?: InputMaybe<Array<DealSortInput>>;
   statuses?: InputMaybe<Array<OrderStatusType>>;
   walletAddresses: Array<Scalars['Address']>;
+};
+
+/** Query for the lending module */
+export type QueryListDropMintsArgs = {
+  after?: InputMaybe<Scalars['String']>;
+  dropId: Scalars['Int'];
+  first?: InputMaybe<Scalars['Int']>;
 };
 
 /** Query for the lending module */
@@ -7152,6 +7987,7 @@ export type QueryListEventsArgs = {
   fromTimestamp?: InputMaybe<Scalars['Int']>;
   nfts?: InputMaybe<Array<Scalars['Int']>>;
   priceUsd?: InputMaybe<Interval>;
+  slugs?: InputMaybe<Array<Scalars['String']>>;
   toTimestamp?: InputMaybe<Scalars['Int']>;
   traits?: InputMaybe<Array<Scalars['Int']>>;
   users?: InputMaybe<Array<Scalars['Address']>>;
@@ -7163,6 +7999,12 @@ export type QueryListGalleriesArgs = {
   after?: InputMaybe<Scalars['String']>;
   first?: InputMaybe<Scalars['Int']>;
   sortBy?: InputMaybe<Array<GallerySortInput>>;
+};
+
+/** Query for the lending module */
+export type QueryListItemReferralRewardsArgs = {
+  after?: InputMaybe<Scalars['String']>;
+  first?: InputMaybe<Scalars['Int']>;
 };
 
 /** Query for the lending module */
@@ -7222,6 +8064,7 @@ export type QueryListLoanEventsArgs = {
   priceUsd?: InputMaybe<Interval>;
   slugs?: InputMaybe<Array<Scalars['String']>>;
   sortBy?: InputMaybe<Array<LoanEventSortInput>>;
+  toTimestamp?: InputMaybe<Scalars['Int']>;
   types?: InputMaybe<Array<LoanEventType>>;
 };
 
@@ -7285,8 +8128,10 @@ export type QueryListNftOffersAndRenegotiationsArgs = {
   loanId?: InputMaybe<Scalars['String']>;
   nfts?: InputMaybe<Array<Scalars['Int']>>;
   onlyCollectionOffers?: Scalars['Boolean'];
+  onlyExpiringSoon?: Scalars['Boolean'];
   onlyInactiveOrHidden?: Scalars['Boolean'];
   onlyInvalid?: Scalars['Boolean'];
+  onlyShortOfFunds?: Scalars['Boolean'];
   onlySingleNftOffers?: Scalars['Boolean'];
   sortBy?: InputMaybe<OffersSortInput>;
   statuses?: InputMaybe<Array<OfferStatus>>;
@@ -7311,6 +8156,7 @@ export type QueryListNftsArgs = {
   excludeSlugs?: InputMaybe<Array<Scalars['String']>>;
   first?: InputMaybe<Scalars['Int']>;
   flagged?: InputMaybe<Scalars['Boolean']>;
+  followed?: InputMaybe<Scalars['Boolean']>;
   inactive?: InputMaybe<Scalars['Boolean']>;
   includeVaultsForCollections?: InputMaybe<VaultsFilter>;
   itemTypes?: InputMaybe<Array<ItemType>>;
@@ -7323,8 +8169,10 @@ export type QueryListNftsArgs = {
   slugs?: InputMaybe<Array<Scalars['String']>>;
   sortBy?: InputMaybe<Array<NftsSortInput>>;
   standards?: InputMaybe<Array<TokenStandardType>>;
+  tags?: InputMaybe<Array<Scalars['String']>>;
   traitRanges?: InputMaybe<Array<TraitRangeOptionsInput>>;
   traits?: InputMaybe<Array<TraitKeyValueOptionsInput>>;
+  valueRanges?: InputMaybe<NftValueRangesInput>;
   withAsksConfig?: InputMaybe<NftWithAsksConfigInput>;
   withBids?: InputMaybe<Scalars['Boolean']>;
   withListed?: InputMaybe<Scalars['Boolean']>;
@@ -7415,6 +8263,7 @@ export type QueryListOrdersV2Args = {
   onlyInvalid?: InputMaybe<Scalars['Boolean']>;
   orderTypes?: InputMaybe<Array<CollectionOrderType>>;
   side?: InputMaybe<OrderSide>;
+  slugs?: InputMaybe<Array<Scalars['String']>>;
   sortBy?: InputMaybe<Array<OrderSortInput>>;
   statuses?: InputMaybe<Array<OrderStatusType>>;
   stealth?: InputMaybe<Scalars['Boolean']>;
@@ -7514,6 +8363,7 @@ export type QueryListSalesArgs = {
   fromTimestamp?: InputMaybe<Scalars['Int']>;
   nfts?: InputMaybe<Array<Scalars['Int']>>;
   priceUsd?: InputMaybe<Interval>;
+  slugs?: InputMaybe<Array<Scalars['String']>>;
   sortBy?: InputMaybe<Array<SalesSortInput>>;
   toTimestamp?: InputMaybe<Scalars['Int']>;
   traits?: InputMaybe<Array<Scalars['Int']>>;
@@ -7569,6 +8419,23 @@ export type QueryListSourcesArgs = {
 };
 
 /** Query for the lending module */
+export type QueryListTradeInMatchesArgs = {
+  after?: InputMaybe<Scalars['String']>;
+  first: Scalars['Int'];
+  nftId?: InputMaybe<Scalars['Int']>;
+  owners?: InputMaybe<Array<Scalars['Address']>>;
+};
+
+/** Query for the lending module */
+export type QueryListTradeInRequestsArgs = {
+  after?: InputMaybe<Scalars['String']>;
+  collectionId?: InputMaybe<Scalars['Int']>;
+  first: Scalars['Int'];
+  makers?: InputMaybe<Array<Scalars['Address']>>;
+  statuses?: InputMaybe<Array<TradeInStatus>>;
+};
+
+/** Query for the lending module */
 export type QueryListUsersArgs = {
   after?: InputMaybe<Scalars['String']>;
   first?: Scalars['Int'];
@@ -7579,6 +8446,7 @@ export type QueryListUsersArgs = {
 export type QueryListWalletFlipCollectionsArgs = {
   addresses: Array<Scalars['Address']>;
   fromTimestamp?: InputMaybe<Scalars['Int']>;
+  toTimestamp?: InputMaybe<Scalars['Int']>;
 };
 
 /** Query for the lending module */
@@ -7589,6 +8457,7 @@ export type QueryListWalletFlipsArgs = {
   first?: Scalars['Int'];
   fromTimestamp?: InputMaybe<Scalars['Int']>;
   sortBy?: InputMaybe<WalletFlipSortInput>;
+  toTimestamp?: InputMaybe<Scalars['Int']>;
 };
 
 /** Query for the lending module */
@@ -7609,6 +8478,12 @@ export type QueryLoanDealsArgs = {
   first?: Scalars['Int'];
   grouping?: LoanDealGrouping;
   ranking: LoanDealRanking;
+};
+
+/** Query for the lending module */
+export type QueryMarketAnalyticsArgs = {
+  collectionId?: InputMaybe<Scalars['Int']>;
+  period: AnalyticsPeriod;
 };
 
 /** Query for the lending module */
@@ -7652,6 +8527,16 @@ export type QueryPreviewNftSetConditionArgs = {
 export type QueryPreviewRenegotiationCompetitionArgs = {
   renegotiationInput: RenegotiationOfferInput;
   replacementIds?: InputMaybe<Array<Scalars['String']>>;
+};
+
+/** Query for the lending module */
+export type QueryTopTradeArgs = {
+  period: CollectionVolumePeriod;
+};
+
+/** Query for the lending module */
+export type QueryTradeInReachArgs = {
+  input: TradeInTargetInput;
 };
 
 export type RangeInput = {
@@ -7828,6 +8713,7 @@ export type Sale = Activity &
     /** The transfers that moved the sold item from its buyer to where it settled within an hour of the sale, in the sale's transaction or later ones, in log order. Wraps and burns are left out, and the walk stops at the item's next sale or at loan escrow. Empty when the item stayed with the buyer; the last receiver is the wallet it settled in. */
     forwardTransfers: Array<Transfer>;
     id: Scalars['String'];
+    /** The marketplace the sale is attributed to, as `MarketPlace.<Name>`. Gondi and OpenSea both settle on Seaport, so a Seaport fill reads `MarketPlace.Native` when the Gondi order book holds the filled order, when it settled through a Gondi contract (sell & repay, buy now pay later) or through the Gondi matching engine, and `MarketPlace.OpenSea` otherwise. */
     marketPlace: Scalars['String'];
     marketPlaceAddress?: Maybe<Scalars['Address']>;
     nft: Nft;
@@ -7849,6 +8735,8 @@ export type Sale = Activity &
     txHash: Scalars['Hash'];
     /** The USDC price of one unit of the sale's currency at the sale's timestamp: the price times it is the sale's USD value then. Null when no rate is recorded for either currency at that time. */
     usdcPriceAtTimestamp?: Maybe<Scalars['Float']>;
+    /** Whether the fill's transaction went through the Gondi app: its Seaport calldata ends with Gondi's tag, the first 4 bytes of keccak256('gondi.xyz') (0xe8feb17d). It can be true for an OpenSea order filled from the Gondi app, which `marketPlace` names OpenSea unless the fill settled through a Gondi contract. Null for sales indexed before the tag was read and for marketplaces other than Seaport. */
+    viaGondi?: Maybe<Scalars['Boolean']>;
   };
 
 /** A self-serve English auction of one NFT. The seller's signed listing and the bids are Seaport orders the matching engine settles when the clock runs out. */
@@ -8725,8 +9613,12 @@ export type Subscription = {
   activityUpdates: ActivityUpdate;
   /** Stream the changes to the OpenSea bids the bids table of `nftIds` lists (an NFT and its wrappers): their item bids, their collections' collection bids and the trait bids of their traits. At most one update a second per collection, holding every bid that changed since the last one, or `resync` when the client should reload its bids instead. Multiple-trait bids are not streamed yet. */
   bidUpdates: BidUpdates;
+  /** Stream the mints of one artist drop as they are indexed: each update holds every mint since the last one, the mints a chain reorganisation took back, and the drop with its new minted supply and status. A drop the viewer may not open is not found. */
+  dropMintUpdates: DropMintsUpdate;
   /** Stream statistics of the active loans in `currencyAddresses`: one snapshot on subscribe, then a fresh one whenever a loan in those currencies is created, changes or is removed. Amounts are summed in raw units, so pass currencies that share decimals (for example WETH and RWETH). */
   lendingMarketStatisticsUpdates: LendingMarketStatistics;
+  /** Public native listings and bids being created, becoming unavailable, returning, being cancelled or being executed. Includes hides and unhides. A partial fill keeps the order available; use the order expiration for expiry. */
+  nativeOrderUpdates: NativeOrderUpdate;
   saleListingUpdates: SaleListingUpdate;
 };
 
@@ -8739,6 +9631,7 @@ export type SubscriptionActivityUpdatesArgs = {
   nfts?: InputMaybe<Array<Scalars['Int']>>;
   offerCancellations?: InputMaybe<Scalars['Boolean']>;
   priceUsd?: InputMaybe<Interval>;
+  slugs?: InputMaybe<Array<Scalars['String']>>;
   users?: InputMaybe<Array<Scalars['Address']>>;
   usersSide?: EventSide;
 };
@@ -8747,14 +9640,25 @@ export type SubscriptionBidUpdatesArgs = {
   nftIds: Array<Scalars['Int']>;
 };
 
+export type SubscriptionDropMintUpdatesArgs = {
+  dropId: Scalars['Int'];
+};
+
 export type SubscriptionLendingMarketStatisticsUpdatesArgs = {
   currencyAddresses: Array<Scalars['Address']>;
+};
+
+export type SubscriptionNativeOrderUpdatesArgs = {
+  change?: InputMaybe<NativeOrderChange>;
+  collections?: InputMaybe<Array<Scalars['Int']>>;
+  slugs?: InputMaybe<Array<Scalars['String']>>;
 };
 
 export type SubscriptionSaleListingUpdatesArgs = {
   collections?: InputMaybe<Array<Scalars['Int']>>;
   marketplaces?: InputMaybe<Array<MarketPlaceType>>;
   nftIds?: InputMaybe<Array<Scalars['Int']>>;
+  slugs?: InputMaybe<Array<Scalars['String']>>;
 };
 
 export type SwapQuote = {
@@ -8762,6 +9666,13 @@ export type SwapQuote = {
   feeBps: Scalars['Int'];
   rate: Scalars['Float'];
   slippageBps: Scalars['Int'];
+};
+
+/** A curated tag that groups items and collections across contracts. `label` is what a page shows; `slug` names it in filters. */
+export type Tag = {
+  __typename?: 'Tag';
+  label: Scalars['String'];
+  slug: Scalars['String'];
 };
 
 /** The Telegram chat the viewer's account gets its notifications in, through the account bot. */
@@ -8833,6 +9744,14 @@ export type TopLenders = {
   viewerRank?: Maybe<Scalars['Int']>;
 };
 
+/** The most valuable trade executed over a period: the larger of its two sides, each its ERC20 legs plus its NFTs at their collection's current floor. */
+export type TopTrade = {
+  __typename?: 'TopTrade';
+  deal: Deal;
+  /** The trade's value in ETH terms, at current rates and floors. */
+  valueEth: Scalars['Float'];
+};
+
 export type TopUpRequest = Node & {
   __typename?: 'TopUpRequest';
   createdDate: Scalars['DateTime'];
@@ -8867,6 +9786,132 @@ export type TradeAwaitingAnswer = NeedsActionItem & {
   kind: NeedsActionKind;
   /** The id of what the item is about (its loan, listing, trade, auction, wallet link or loan offer), which dismissNeedsAction takes with kind. */
   subjectId: Scalars['String'];
+};
+
+/** One NFT an owner holds that an open trade-in request would take: the request wants it, does not exclude it, and the NFT can be traded. */
+export type TradeInMatch = {
+  __typename?: 'TradeInMatch';
+  /** The request's id and the NFT's, as `<request id>:<nft id>`. */
+  id: Scalars['String'];
+  nft: Nft;
+  request: TradeInRequest;
+};
+
+export type TradeInMatchConnection = {
+  __typename?: 'TradeInMatchConnection';
+  edges: Array<TradeInMatchEdge>;
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int'];
+};
+
+export type TradeInMatchEdge = {
+  __typename?: 'TradeInMatchEdge';
+  cursor: Scalars['String'];
+  node: TradeInMatch;
+};
+
+/** Who a trade-in request would reach, before it is sent. */
+export type TradeInReach = {
+  __typename?: 'TradeInReach';
+  /** The wanted items someone other than the maker holds. */
+  matchCount: Scalars['Int'];
+  /** The wanted items whose owners the request notifies: what the maker gives (their items at their top offers plus their amount) is at least the item's top offer plus the amount its owner would add. */
+  notifiedItemCount: Scalars['Int'];
+  /** The distinct owners of those items. */
+  walletCount: Scalars['Int'];
+};
+
+/** A trade-in request: the maker gives their NFTs plus `amount` for any one NFT of `collectionId` with `wantTraits`, or of `wantNfts`, never one of `excludedNftIds`, plus `wantAmount` from the owner who fills it. It is a Seaport order restricted to GONDI's signed zone, so a fill of it is a GONDI trade, and the filler pays GONDI's `fee` on top. */
+export type TradeInRequest = {
+  __typename?: 'TradeInRequest';
+  amount: CurrencyAmount;
+  collection: Collection;
+  collectionId: Scalars['Int'];
+  createdDate: Scalars['DateTime'];
+  excludedNftIds: Array<Scalars['Int']>;
+  expirationTime: Scalars['DateTime'];
+  fee: CurrencyAmount;
+  give: Array<Nft>;
+  giveValue: CurrencyAmount;
+  id: Scalars['String'];
+  maker: Scalars['Address'];
+  matchCount: Scalars['Int'];
+  notifiedItemCount: Scalars['Int'];
+  status: TradeInStatus;
+  walletCount: Scalars['Int'];
+  wantAmount?: Maybe<CurrencyAmount>;
+  wantNfts: Array<Nft>;
+  wantTraits: Array<TradeInTrait>;
+};
+
+export type TradeInRequestConnection = {
+  __typename?: 'TradeInRequestConnection';
+  edges: Array<TradeInRequestEdge>;
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int'];
+};
+
+export type TradeInRequestEdge = {
+  __typename?: 'TradeInRequestEdge';
+  cursor: Scalars['String'];
+  node: TradeInRequest;
+};
+
+/** A trade-in request: the maker's NFTs plus `amount` for any one NFT of the collection with `wantTraits`, or of `wantNftIds`, plus `wantAmount` from the owner who fills it. Published in two calls, as `publishDealOrder`: the first returns the order to sign; the second sends the same input with `signature`, and with `fee` set to the fee the signed order carries (its last consideration item). */
+export type TradeInRequestInput = {
+  amount: Scalars['Float'];
+  collectionId: Scalars['Int'];
+  currencyAddress: Scalars['Address'];
+  excludedNftIds?: Array<Scalars['Int']>;
+  expirationTime: Scalars['DateTime'];
+  fee?: InputMaybe<Scalars['BigInt']>;
+  giveNftIds: Array<Scalars['Int']>;
+  signature?: InputMaybe<Scalars['Signature']>;
+  startTime: Scalars['BigInt'];
+  wantAmount?: Scalars['Float'];
+  wantNftIds?: Array<Scalars['Int']>;
+  wantTraits?: Array<TraitKeyValueOptionsInput>;
+};
+
+/** An open trade-in request wants an NFT you hold, and what it gives beats the NFT's top offer plus what it asks you to add. One per request: `match` names the one of your NFTs it beats by the most, and listTradeInMatches lists every one it would take. */
+export type TradeInRequestNotification = Node &
+  Notification & {
+    __typename?: 'TradeInRequestNotification';
+    createdOn: Scalars['DateTime'];
+    id: Scalars['String'];
+    match: TradeInMatch;
+    notificationType: Scalars['String'];
+    readOn?: Maybe<Scalars['DateTime']>;
+    user: User;
+  };
+
+export type TradeInRequestSignatureRequest = SignatureRequest | TradeInRequest;
+
+/** Where a trade-in stands. */
+export enum TradeInStatus {
+  Cancelled = 'CANCELLED',
+  Expired = 'EXPIRED',
+  Filled = 'FILLED',
+  Inactive = 'INACTIVE',
+  Open = 'OPEN',
+}
+
+/** What a trade-in request takes and gives, to count who it reaches before it is sent. */
+export type TradeInTargetInput = {
+  amount: Scalars['Float'];
+  collectionId: Scalars['Int'];
+  excludedNftIds?: Array<Scalars['Int']>;
+  giveNftIds?: Array<Scalars['Int']>;
+  wantAmount?: Scalars['Float'];
+  wantNftIds?: Array<Scalars['Int']>;
+  wantTraits?: Array<TraitKeyValueOptionsInput>;
+};
+
+/** A trait a trade-in wants, and the values it takes. */
+export type TradeInTrait = {
+  __typename?: 'TradeInTrait';
+  key: Scalars['String'];
+  values: Array<Scalars['String']>;
 };
 
 export type Trait = Node & {
@@ -9179,6 +10224,8 @@ export type TraitValue = Node & {
   __typename?: 'TraitValue';
   collectionId: Scalars['Int'];
   id: Scalars['String'];
+  /** Whether single-trait bids on the value earn in the liquidity program. */
+  inLiquidityProgram: Scalars['Boolean'];
   /** Whether GONDI computed the value instead of reading it from the metadata: the `None` of a type an NFT lacks, or its `Trait count`. */
   isDerived: Scalars['Boolean'];
   /** Whether the value is a filter and a count only, with no price and no trait bid: a punk's skin tone, or an ape's unclaimed Mudwater packs, which its holder can claim on chain at any moment. */
@@ -9305,6 +10352,7 @@ export type User = Node & {
   /** @deprecated DEPRECATED */
   originalProfilePicture?: Maybe<Scalars['String']>;
   profilePictureId?: Maybe<Scalars['Int']>;
+  profilePictureUrl?: Maybe<Scalars['String']>;
   /** @deprecated DEPRECATED */
   size64ProfilePicture?: Maybe<Scalars['String']>;
   /** @deprecated DEPRECATED */
@@ -9492,7 +10540,7 @@ export type WalletHoldingCollection = {
   __typename?: 'WalletHoldingCollection';
   collection: Collection;
   estimatedValueUsd?: Maybe<Scalars['Float']>;
-  heldCount: Scalars['Int'];
+  heldCount: Scalars['Int64'];
 };
 
 export type WalletHoldingsSummary = {
@@ -9533,6 +10581,23 @@ export type WalletLinkRequest = NeedsActionItem & {
   subjectId: Scalars['String'];
   /** The viewer's wallet the request asks to link. */
   walletAddress: Scalars['Address'];
+};
+
+export type WalletLoanOffersOffered = {
+  __typename?: 'WalletLoanOffersOffered';
+  amount: Scalars['BigInt'];
+  currencyAddress: Scalars['Address'];
+  offerCount: Scalars['Int'];
+};
+
+export type WalletLoanOffersSummary = {
+  __typename?: 'WalletLoanOffersSummary';
+  activeCount: Scalars['Int'];
+  /** Active offers that expire within 24 hours. */
+  expiringSoonCount: Scalars['Int'];
+  offered: Array<WalletLoanOffersOffered>;
+  /** Active offers whose lender's balance (or allowance) cannot cover the full principal right now. A renegotiation never counts: it goes inactive as soon as its lender cannot fund it. */
+  shortOfFundsCount: Scalars['Int'];
 };
 
 export type WalletTradingSummary = {
@@ -11457,6 +12522,7 @@ export type GetSaleCalldataQueryVariables = Exact<{
   orderId: Scalars['Int64'];
   nftId: Scalars['Int'];
   taker: Scalars['Address'];
+  useFeeFreeTicket?: InputMaybe<Scalars['Boolean']>;
 }>;
 
 export type GetSaleCalldataQuery = { __typename?: 'Query'; saleCalldata: Hex };
@@ -11506,6 +12572,7 @@ export type ListOpenSeaListingResultsQuery = {
 export type ListOrdersQueryVariables = Exact<{
   side?: InputMaybe<OrderSide>;
   collectionIds?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  slugs?: InputMaybe<Array<Scalars['String']> | Scalars['String']>;
   traitIds?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
   nfts?: InputMaybe<Array<OrderForNft> | OrderForNft>;
   maker?: InputMaybe<Array<Scalars['Address']> | Scalars['Address']>;
@@ -11736,6 +12803,7 @@ export type PreviewRenegotiationCompetitionQuery = {
 export type ActivityListingsSubscriptionVariables = Exact<{
   marketplaces?: InputMaybe<Array<MarketPlaceType> | MarketPlaceType>;
   collections?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  slugs?: InputMaybe<Array<Scalars['String']> | Scalars['String']>;
   blockchains?: InputMaybe<Array<BlockchainEnum> | BlockchainEnum>;
   artists?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
 }>;
@@ -11749,6 +12817,7 @@ export type ActivityListingsSubscription = {
           __typename: 'BidWithLoanOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -11758,6 +12827,7 @@ export type ActivityListingsSubscription = {
           __typename: 'BuyNowPayLaterOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -11768,6 +12838,7 @@ export type ActivityListingsSubscription = {
           __typename: 'CollectionOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -11789,6 +12860,7 @@ export type ActivityListingsSubscription = {
           __typename: 'MultipleTraitOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -11801,6 +12873,7 @@ export type ActivityListingsSubscription = {
           __typename: 'SellAndRepayOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -11823,6 +12896,7 @@ export type ActivityListingsSubscription = {
           __typename: 'SetBidOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -11834,6 +12908,7 @@ export type ActivityListingsSubscription = {
           __typename: 'SingleNFTOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -11856,6 +12931,7 @@ export type ActivityListingsSubscription = {
           __typename: 'StealthMaskedOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -11866,6 +12942,7 @@ export type ActivityListingsSubscription = {
           __typename: 'TraitOrder';
           id: string;
           createdDate: Date;
+          expiration: Date;
           price: bigint;
           maker: Address;
           marketPlace: string;
@@ -11875,9 +12952,130 @@ export type ActivityListingsSubscription = {
   };
 };
 
+export type ActivityOffersSubscriptionVariables = Exact<{
+  collections?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  slugs?: InputMaybe<Array<Scalars['String']> | Scalars['String']>;
+}>;
+
+export type ActivityOffersSubscription = {
+  __typename?: 'Subscription';
+  activityUpdates: {
+    __typename?: 'ActivityUpdate';
+    event:
+      | {
+          __typename: 'BidWithLoanOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+        }
+      | {
+          __typename: 'BuyNowPayLaterOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+        }
+      | { __typename: 'CollectionOffer' }
+      | {
+          __typename: 'CollectionOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+          collectionId: number;
+        }
+      | { __typename: 'Deal' }
+      | { __typename: 'LoanAuctioned' }
+      | { __typename: 'LoanDefaulted' }
+      | { __typename: 'LoanExtended' }
+      | { __typename: 'LoanForeclosed' }
+      | { __typename: 'LoanInitiated' }
+      | { __typename: 'LoanListingEvent' }
+      | { __typename: 'LoanRefinanced' }
+      | { __typename: 'LoanRefinancedFromOffers' }
+      | { __typename: 'LoanRepaid' }
+      | { __typename: 'LoanSentToAuction' }
+      | { __typename: 'Mint' }
+      | {
+          __typename: 'MultipleTraitOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+          collectionId: number;
+          traits: Array<{ __typename?: 'Trait'; id: string }>;
+        }
+      | { __typename: 'OffChainSale' }
+      | { __typename: 'Renegotiation' }
+      | { __typename: 'Sale' }
+      | {
+          __typename: 'SellAndRepayOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+        }
+      | {
+          __typename: 'SetBidOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+        }
+      | { __typename: 'SetOffer' }
+      | { __typename: 'SingleNFTOffer' }
+      | {
+          __typename: 'SingleNFTOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+          nftId: number;
+        }
+      | {
+          __typename: 'StealthMaskedOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+        }
+      | { __typename: 'TraitOffer' }
+      | {
+          __typename: 'TraitOrder';
+          id: string;
+          maker: Address;
+          price: bigint;
+          currencyAddress: Address;
+          expiration: Date;
+          maxExecutions: number;
+          collectionId: number;
+          traitId: number;
+        }
+      | { __typename: 'Transfer' };
+  };
+};
+
 export type ActivitySalesSubscriptionVariables = Exact<{
   marketplaces?: InputMaybe<Array<MarketPlaceType> | MarketPlaceType>;
   collections?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  slugs?: InputMaybe<Array<Scalars['String']> | Scalars['String']>;
   blockchains?: InputMaybe<Array<BlockchainEnum> | BlockchainEnum>;
   artists?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
 }>;
@@ -11940,6 +13138,42 @@ export type ActivitySalesSubscription = {
       | { __typename: 'TraitOffer' }
       | { __typename: 'TraitOrder' }
       | { __typename: 'Transfer' };
+  };
+};
+
+export type NativeOrderUpdatesSubscriptionVariables = Exact<{
+  collections?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  slugs?: InputMaybe<Array<Scalars['String']> | Scalars['String']>;
+  change: NativeOrderChange;
+}>;
+
+export type NativeOrderUpdatesSubscription = {
+  __typename?: 'Subscription';
+  nativeOrderUpdates: {
+    __typename?: 'NativeOrderUpdate';
+    orderId: string;
+    originalId: Hash;
+    orderType: string;
+    isAsk: boolean;
+    change: NativeOrderChange;
+    collectionId: number;
+    slug: string;
+    blockchain: string;
+    contractAddress: Address;
+    tokenId?: bigint | null;
+    price: bigint;
+    endPrice?: bigint | null;
+    netAmount: bigint;
+    fees: bigint;
+    currencyAddress: Address;
+    maker: Address;
+    startTime: Date;
+    expiration: Date;
+    executions: number;
+    maxExecutions: number;
+    marketPlaceAddress: Address;
+    signature: Hex;
+    evmOrder?: object | null;
   };
 };
 
@@ -12025,23 +13259,33 @@ export type ArtistKeySpecifier = (
   | 'artworksCount'
   | 'bio'
   | 'collectionsCount'
+  | 'dailyVolume7d'
   | 'ethMintAddresses'
+  | 'floorPrice'
   | 'followersCount'
   | 'id'
   | 'image'
   | 'isFollowed'
   | 'lastMint'
+  | 'latestWork'
+  | 'marketCap'
   | 'marketStats'
   | 'name'
   | 'numberOfNftsOwned'
   | 'numberOfPricedNfts'
+  | 'sales'
   | 'sales1d'
   | 'slug'
   | 'socials'
+  | 'topCollections'
+  | 'topCollectors'
+  | 'topWorks'
   | 'totalVolume'
   | 'uniqueCollectors'
   | 'viewerCanManage'
+  | 'volume'
   | 'volume1d'
+  | 'volumeChange'
   | 'websites'
   | ArtistKeySpecifier
 )[];
@@ -12050,23 +13294,33 @@ export type ArtistFieldPolicy = {
   artworksCount?: FieldPolicy<any> | FieldReadFunction<any>;
   bio?: FieldPolicy<any> | FieldReadFunction<any>;
   collectionsCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  dailyVolume7d?: FieldPolicy<any> | FieldReadFunction<any>;
   ethMintAddresses?: FieldPolicy<any> | FieldReadFunction<any>;
+  floorPrice?: FieldPolicy<any> | FieldReadFunction<any>;
   followersCount?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   image?: FieldPolicy<any> | FieldReadFunction<any>;
   isFollowed?: FieldPolicy<any> | FieldReadFunction<any>;
   lastMint?: FieldPolicy<any> | FieldReadFunction<any>;
+  latestWork?: FieldPolicy<any> | FieldReadFunction<any>;
+  marketCap?: FieldPolicy<any> | FieldReadFunction<any>;
   marketStats?: FieldPolicy<any> | FieldReadFunction<any>;
   name?: FieldPolicy<any> | FieldReadFunction<any>;
   numberOfNftsOwned?: FieldPolicy<any> | FieldReadFunction<any>;
   numberOfPricedNfts?: FieldPolicy<any> | FieldReadFunction<any>;
+  sales?: FieldPolicy<any> | FieldReadFunction<any>;
   sales1d?: FieldPolicy<any> | FieldReadFunction<any>;
   slug?: FieldPolicy<any> | FieldReadFunction<any>;
   socials?: FieldPolicy<any> | FieldReadFunction<any>;
+  topCollections?: FieldPolicy<any> | FieldReadFunction<any>;
+  topCollectors?: FieldPolicy<any> | FieldReadFunction<any>;
+  topWorks?: FieldPolicy<any> | FieldReadFunction<any>;
   totalVolume?: FieldPolicy<any> | FieldReadFunction<any>;
   uniqueCollectors?: FieldPolicy<any> | FieldReadFunction<any>;
   viewerCanManage?: FieldPolicy<any> | FieldReadFunction<any>;
+  volume?: FieldPolicy<any> | FieldReadFunction<any>;
   volume1d?: FieldPolicy<any> | FieldReadFunction<any>;
+  volumeChange?: FieldPolicy<any> | FieldReadFunction<any>;
   websites?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type ArtistCatalogEntryKeySpecifier = (
@@ -12075,10 +13329,12 @@ export type ArtistCatalogEntryKeySpecifier = (
   | 'item'
   | 'itemsCount'
   | 'lastSale'
+  | 'ownersCount'
   | 'previewNfts'
   | 'price'
   | 'sales1d'
   | 'topOffer'
+  | 'topOwners'
   | 'volume1d'
   | ArtistCatalogEntryKeySpecifier
 )[];
@@ -12088,10 +13344,12 @@ export type ArtistCatalogEntryFieldPolicy = {
   item?: FieldPolicy<any> | FieldReadFunction<any>;
   itemsCount?: FieldPolicy<any> | FieldReadFunction<any>;
   lastSale?: FieldPolicy<any> | FieldReadFunction<any>;
+  ownersCount?: FieldPolicy<any> | FieldReadFunction<any>;
   previewNfts?: FieldPolicy<any> | FieldReadFunction<any>;
   price?: FieldPolicy<any> | FieldReadFunction<any>;
   sales1d?: FieldPolicy<any> | FieldReadFunction<any>;
   topOffer?: FieldPolicy<any> | FieldReadFunction<any>;
+  topOwners?: FieldPolicy<any> | FieldReadFunction<any>;
   volume1d?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type ArtistCatalogEntryConnectionKeySpecifier = (
@@ -12124,6 +13382,25 @@ export type ArtistConnectionFieldPolicy = {
   edges?: FieldPolicy<any> | FieldReadFunction<any>;
   pageInfo?: FieldPolicy<any> | FieldReadFunction<any>;
   totalCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ArtistDropNotificationKeySpecifier = (
+  | 'announcementKind'
+  | 'createdOn'
+  | 'drop'
+  | 'id'
+  | 'notificationType'
+  | 'readOn'
+  | 'user'
+  | ArtistDropNotificationKeySpecifier
+)[];
+export type ArtistDropNotificationFieldPolicy = {
+  announcementKind?: FieldPolicy<any> | FieldReadFunction<any>;
+  createdOn?: FieldPolicy<any> | FieldReadFunction<any>;
+  drop?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  notificationType?: FieldPolicy<any> | FieldReadFunction<any>;
+  readOn?: FieldPolicy<any> | FieldReadFunction<any>;
+  user?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type ArtistEdgeKeySpecifier = ('cursor' | 'node' | ArtistEdgeKeySpecifier)[];
 export type ArtistEdgeFieldPolicy = {
@@ -12324,6 +13601,17 @@ export type ArtistHoldingEdgeFieldPolicy = {
   cursor?: FieldPolicy<any> | FieldReadFunction<any>;
   node?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type ArtistLatestWorkKeySpecifier = (
+  | 'item'
+  | 'kind'
+  | 'releasedAt'
+  | ArtistLatestWorkKeySpecifier
+)[];
+export type ArtistLatestWorkFieldPolicy = {
+  item?: FieldPolicy<any> | FieldReadFunction<any>;
+  kind?: FieldPolicy<any> | FieldReadFunction<any>;
+  releasedAt?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type ArtistMarketStatsKeySpecifier = (
   | 'activeLoansCount'
   | 'outstandingDebtUsd'
@@ -12394,6 +13682,21 @@ export type ArtistRankedHolderEdgeKeySpecifier = (
 export type ArtistRankedHolderEdgeFieldPolicy = {
   cursor?: FieldPolicy<any> | FieldReadFunction<any>;
   node?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ArtistsMarketSummaryKeySpecifier = (
+  | 'mostSoldArtist'
+  | 'mostSoldSales'
+  | 'sales'
+  | 'topSale'
+  | 'volume'
+  | ArtistsMarketSummaryKeySpecifier
+)[];
+export type ArtistsMarketSummaryFieldPolicy = {
+  mostSoldArtist?: FieldPolicy<any> | FieldReadFunction<any>;
+  mostSoldSales?: FieldPolicy<any> | FieldReadFunction<any>;
+  sales?: FieldPolicy<any> | FieldReadFunction<any>;
+  topSale?: FieldPolicy<any> | FieldReadFunction<any>;
+  volume?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type AskCancelledNotificationKeySpecifier = (
   | 'createdOn'
@@ -13087,9 +14390,12 @@ export type CollectionKeySpecifier = (
   | 'artistArtworksCount'
   | 'artistFloorPrice'
   | 'artistNumberOfSales1d'
+  | 'artistTopCollectors'
+  | 'artistTopWorks'
   | 'artistTotalVolume1d'
   | 'artistUniqueCollectorsCount'
   | 'artists'
+  | 'authorizerZone'
   | 'bannerImage'
   | 'bestOffer'
   | 'bestOffersByDuration'
@@ -13102,6 +14408,7 @@ export type CollectionKeySpecifier = (
   | 'erc1155Supply'
   | 'externalUrl'
   | 'followersCount'
+  | 'genre'
   | 'hasTransferValidator'
   | 'holderStatistics'
   | 'id'
@@ -13115,6 +14422,7 @@ export type CollectionKeySpecifier = (
   | 'name'
   | 'nftsCount'
   | 'platformFees'
+  | 'platformTags'
   | 'previewNfts'
   | 'rarityEnabled'
   | 'royalties'
@@ -13122,6 +14430,8 @@ export type CollectionKeySpecifier = (
   | 'slug'
   | 'statistics'
   | 'supply'
+  | 'tags'
+  | 'topNfts'
   | 'traitOffersEnabled'
   | 'twitterUsername'
   | 'uniqueCollectors'
@@ -13137,9 +14447,12 @@ export type CollectionFieldPolicy = {
   artistArtworksCount?: FieldPolicy<any> | FieldReadFunction<any>;
   artistFloorPrice?: FieldPolicy<any> | FieldReadFunction<any>;
   artistNumberOfSales1d?: FieldPolicy<any> | FieldReadFunction<any>;
+  artistTopCollectors?: FieldPolicy<any> | FieldReadFunction<any>;
+  artistTopWorks?: FieldPolicy<any> | FieldReadFunction<any>;
   artistTotalVolume1d?: FieldPolicy<any> | FieldReadFunction<any>;
   artistUniqueCollectorsCount?: FieldPolicy<any> | FieldReadFunction<any>;
   artists?: FieldPolicy<any> | FieldReadFunction<any>;
+  authorizerZone?: FieldPolicy<any> | FieldReadFunction<any>;
   bannerImage?: FieldPolicy<any> | FieldReadFunction<any>;
   bestOffer?: FieldPolicy<any> | FieldReadFunction<any>;
   bestOffersByDuration?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -13152,6 +14465,7 @@ export type CollectionFieldPolicy = {
   erc1155Supply?: FieldPolicy<any> | FieldReadFunction<any>;
   externalUrl?: FieldPolicy<any> | FieldReadFunction<any>;
   followersCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  genre?: FieldPolicy<any> | FieldReadFunction<any>;
   hasTransferValidator?: FieldPolicy<any> | FieldReadFunction<any>;
   holderStatistics?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -13165,6 +14479,7 @@ export type CollectionFieldPolicy = {
   name?: FieldPolicy<any> | FieldReadFunction<any>;
   nftsCount?: FieldPolicy<any> | FieldReadFunction<any>;
   platformFees?: FieldPolicy<any> | FieldReadFunction<any>;
+  platformTags?: FieldPolicy<any> | FieldReadFunction<any>;
   previewNfts?: FieldPolicy<any> | FieldReadFunction<any>;
   rarityEnabled?: FieldPolicy<any> | FieldReadFunction<any>;
   royalties?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -13172,6 +14487,8 @@ export type CollectionFieldPolicy = {
   slug?: FieldPolicy<any> | FieldReadFunction<any>;
   statistics?: FieldPolicy<any> | FieldReadFunction<any>;
   supply?: FieldPolicy<any> | FieldReadFunction<any>;
+  tags?: FieldPolicy<any> | FieldReadFunction<any>;
+  topNfts?: FieldPolicy<any> | FieldReadFunction<any>;
   traitOffersEnabled?: FieldPolicy<any> | FieldReadFunction<any>;
   twitterUsername?: FieldPolicy<any> | FieldReadFunction<any>;
   uniqueCollectors?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -13706,6 +15023,7 @@ export type DealKeySpecifier = (
   | 'makerNfts'
   | 'makerNftsAmounts'
   | 'makerProfilePictureUrl'
+  | 'marketPlace'
   | 'marketPlaceAddress'
   | 'nonce'
   | 'signature'
@@ -13737,6 +15055,7 @@ export type DealFieldPolicy = {
   makerNfts?: FieldPolicy<any> | FieldReadFunction<any>;
   makerNftsAmounts?: FieldPolicy<any> | FieldReadFunction<any>;
   makerProfilePictureUrl?: FieldPolicy<any> | FieldReadFunction<any>;
+  marketPlace?: FieldPolicy<any> | FieldReadFunction<any>;
   marketPlaceAddress?: FieldPolicy<any> | FieldReadFunction<any>;
   nonce?: FieldPolicy<any> | FieldReadFunction<any>;
   signature?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -13901,19 +15220,26 @@ export type DropKeySpecifier = (
   | 'createdAt'
   | 'creationTransactionHash'
   | 'description'
+  | 'feeRecipient'
   | 'heroUrl'
   | 'id'
+  | 'loanPayers'
   | 'maxSupply'
+  | 'mintWithLoanEnabled'
+  | 'mintedSupply'
   | 'name'
   | 'payoutAddress'
   | 'preRevealUri'
   | 'provenanceHash'
+  | 'reviewRequestedAt'
   | 'royaltyBps'
   | 'royaltyReceiver'
   | 'slug'
   | 'stages'
   | 'status'
   | 'symbol'
+  | 'termsMismatchAt'
+  | 'termsProblems'
   | 'updatedAt'
   | 'viewerCanManage'
   | DropKeySpecifier
@@ -13930,19 +15256,26 @@ export type DropFieldPolicy = {
   createdAt?: FieldPolicy<any> | FieldReadFunction<any>;
   creationTransactionHash?: FieldPolicy<any> | FieldReadFunction<any>;
   description?: FieldPolicy<any> | FieldReadFunction<any>;
+  feeRecipient?: FieldPolicy<any> | FieldReadFunction<any>;
   heroUrl?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
+  loanPayers?: FieldPolicy<any> | FieldReadFunction<any>;
   maxSupply?: FieldPolicy<any> | FieldReadFunction<any>;
+  mintWithLoanEnabled?: FieldPolicy<any> | FieldReadFunction<any>;
+  mintedSupply?: FieldPolicy<any> | FieldReadFunction<any>;
   name?: FieldPolicy<any> | FieldReadFunction<any>;
   payoutAddress?: FieldPolicy<any> | FieldReadFunction<any>;
   preRevealUri?: FieldPolicy<any> | FieldReadFunction<any>;
   provenanceHash?: FieldPolicy<any> | FieldReadFunction<any>;
+  reviewRequestedAt?: FieldPolicy<any> | FieldReadFunction<any>;
   royaltyBps?: FieldPolicy<any> | FieldReadFunction<any>;
   royaltyReceiver?: FieldPolicy<any> | FieldReadFunction<any>;
   slug?: FieldPolicy<any> | FieldReadFunction<any>;
   stages?: FieldPolicy<any> | FieldReadFunction<any>;
   status?: FieldPolicy<any> | FieldReadFunction<any>;
   symbol?: FieldPolicy<any> | FieldReadFunction<any>;
+  termsMismatchAt?: FieldPolicy<any> | FieldReadFunction<any>;
+  termsProblems?: FieldPolicy<any> | FieldReadFunction<any>;
   updatedAt?: FieldPolicy<any> | FieldReadFunction<any>;
   viewerCanManage?: FieldPolicy<any> | FieldReadFunction<any>;
 };
@@ -13962,10 +15295,48 @@ export type DropEdgeFieldPolicy = {
   cursor?: FieldPolicy<any> | FieldReadFunction<any>;
   node?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type DropMintKeySpecifier = (
+  | 'id'
+  | 'minter'
+  | 'payer'
+  | 'quantity'
+  | 'stageIndex'
+  | 'timestamp'
+  | 'txHash'
+  | 'unitPrice'
+  | DropMintKeySpecifier
+)[];
+export type DropMintFieldPolicy = {
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  minter?: FieldPolicy<any> | FieldReadFunction<any>;
+  payer?: FieldPolicy<any> | FieldReadFunction<any>;
+  quantity?: FieldPolicy<any> | FieldReadFunction<any>;
+  stageIndex?: FieldPolicy<any> | FieldReadFunction<any>;
+  timestamp?: FieldPolicy<any> | FieldReadFunction<any>;
+  txHash?: FieldPolicy<any> | FieldReadFunction<any>;
+  unitPrice?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type DropMintConnectionKeySpecifier = (
+  | 'edges'
+  | 'pageInfo'
+  | 'totalCount'
+  | DropMintConnectionKeySpecifier
+)[];
+export type DropMintConnectionFieldPolicy = {
+  edges?: FieldPolicy<any> | FieldReadFunction<any>;
+  pageInfo?: FieldPolicy<any> | FieldReadFunction<any>;
+  totalCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type DropMintEdgeKeySpecifier = ('cursor' | 'node' | DropMintEdgeKeySpecifier)[];
+export type DropMintEdgeFieldPolicy = {
+  cursor?: FieldPolicy<any> | FieldReadFunction<any>;
+  node?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type DropMintEligibilityKeySpecifier = (
   | 'maxQuantity'
   | 'mintParams'
   | 'proof'
+  | 'remainingQuantity'
   | 'stage'
   | DropMintEligibilityKeySpecifier
 )[];
@@ -13973,6 +15344,7 @@ export type DropMintEligibilityFieldPolicy = {
   maxQuantity?: FieldPolicy<any> | FieldReadFunction<any>;
   mintParams?: FieldPolicy<any> | FieldReadFunction<any>;
   proof?: FieldPolicy<any> | FieldReadFunction<any>;
+  remainingQuantity?: FieldPolicy<any> | FieldReadFunction<any>;
   stage?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type DropMintParamsKeySpecifier = (
@@ -13995,6 +15367,32 @@ export type DropMintParamsFieldPolicy = {
   mintPrice?: FieldPolicy<any> | FieldReadFunction<any>;
   restrictFeeRecipients?: FieldPolicy<any> | FieldReadFunction<any>;
   startTime?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type DropMintWithLoanFillKeySpecifier = (
+  | 'emitCalldata'
+  | 'loanContractAddress'
+  | 'purchaseBundlerAddress'
+  | 'tokenId'
+  | 'value'
+  | DropMintWithLoanFillKeySpecifier
+)[];
+export type DropMintWithLoanFillFieldPolicy = {
+  emitCalldata?: FieldPolicy<any> | FieldReadFunction<any>;
+  loanContractAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  purchaseBundlerAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  tokenId?: FieldPolicy<any> | FieldReadFunction<any>;
+  value?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type DropMintsUpdateKeySpecifier = (
+  | 'drop'
+  | 'mints'
+  | 'removedMintIds'
+  | DropMintsUpdateKeySpecifier
+)[];
+export type DropMintsUpdateFieldPolicy = {
+  drop?: FieldPolicy<any> | FieldReadFunction<any>;
+  mints?: FieldPolicy<any> | FieldReadFunction<any>;
+  removedMintIds?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type DropStageKeySpecifier = (
   | 'allowlistSize'
@@ -14204,6 +15602,133 @@ export type ExtraSeaportDataKeySpecifier = (
 export type ExtraSeaportDataFieldPolicy = {
   criteriaProof?: FieldPolicy<any> | FieldReadFunction<any>;
   extraData?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type FeeFreeTicketKeySpecifier = (
+  | 'expiresAt'
+  | 'grantedAt'
+  | 'id'
+  | 'savedAmount'
+  | 'savedBlockchain'
+  | 'savedCurrency'
+  | 'source'
+  | 'usedAt'
+  | 'usedOnNft'
+  | 'usedOnNftId'
+  | FeeFreeTicketKeySpecifier
+)[];
+export type FeeFreeTicketFieldPolicy = {
+  expiresAt?: FieldPolicy<any> | FieldReadFunction<any>;
+  grantedAt?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  savedAmount?: FieldPolicy<any> | FieldReadFunction<any>;
+  savedBlockchain?: FieldPolicy<any> | FieldReadFunction<any>;
+  savedCurrency?: FieldPolicy<any> | FieldReadFunction<any>;
+  source?: FieldPolicy<any> | FieldReadFunction<any>;
+  usedAt?: FieldPolicy<any> | FieldReadFunction<any>;
+  usedOnNft?: FieldPolicy<any> | FieldReadFunction<any>;
+  usedOnNftId?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type FeeFreeTicketActivationStepStatusKeySpecifier = (
+  | 'done'
+  | 'step'
+  | FeeFreeTicketActivationStepStatusKeySpecifier
+)[];
+export type FeeFreeTicketActivationStepStatusFieldPolicy = {
+  done?: FieldPolicy<any> | FieldReadFunction<any>;
+  step?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type FeeFreeTicketEarnActionKeySpecifier = (
+  | 'done'
+  | 'earned'
+  | 'source'
+  | 'steps'
+  | 'tickets'
+  | FeeFreeTicketEarnActionKeySpecifier
+)[];
+export type FeeFreeTicketEarnActionFieldPolicy = {
+  done?: FieldPolicy<any> | FieldReadFunction<any>;
+  earned?: FieldPolicy<any> | FieldReadFunction<any>;
+  source?: FieldPolicy<any> | FieldReadFunction<any>;
+  steps?: FieldPolicy<any> | FieldReadFunction<any>;
+  tickets?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type FeeFreeTicketEarnedNotificationKeySpecifier = (
+  | 'capacity'
+  | 'createdOn'
+  | 'expiresAt'
+  | 'id'
+  | 'liveCount'
+  | 'notificationType'
+  | 'readOn'
+  | 'source'
+  | 'user'
+  | FeeFreeTicketEarnedNotificationKeySpecifier
+)[];
+export type FeeFreeTicketEarnedNotificationFieldPolicy = {
+  capacity?: FieldPolicy<any> | FieldReadFunction<any>;
+  createdOn?: FieldPolicy<any> | FieldReadFunction<any>;
+  expiresAt?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  liveCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  notificationType?: FieldPolicy<any> | FieldReadFunction<any>;
+  readOn?: FieldPolicy<any> | FieldReadFunction<any>;
+  source?: FieldPolicy<any> | FieldReadFunction<any>;
+  user?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type FeeFreeTicketEligibilityKeySpecifier = (
+  | 'blockchain'
+  | 'currency'
+  | 'discount'
+  | 'eligible'
+  | 'price'
+  | 'priceWithTicket'
+  | 'reason'
+  | 'side'
+  | FeeFreeTicketEligibilityKeySpecifier
+)[];
+export type FeeFreeTicketEligibilityFieldPolicy = {
+  blockchain?: FieldPolicy<any> | FieldReadFunction<any>;
+  currency?: FieldPolicy<any> | FieldReadFunction<any>;
+  discount?: FieldPolicy<any> | FieldReadFunction<any>;
+  eligible?: FieldPolicy<any> | FieldReadFunction<any>;
+  price?: FieldPolicy<any> | FieldReadFunction<any>;
+  priceWithTicket?: FieldPolicy<any> | FieldReadFunction<any>;
+  reason?: FieldPolicy<any> | FieldReadFunction<any>;
+  side?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type FeeFreeTicketExpiringNotificationKeySpecifier = (
+  | 'createdOn'
+  | 'expiresAt'
+  | 'id'
+  | 'liveCount'
+  | 'notificationType'
+  | 'readOn'
+  | 'user'
+  | FeeFreeTicketExpiringNotificationKeySpecifier
+)[];
+export type FeeFreeTicketExpiringNotificationFieldPolicy = {
+  createdOn?: FieldPolicy<any> | FieldReadFunction<any>;
+  expiresAt?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  liveCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  notificationType?: FieldPolicy<any> | FieldReadFunction<any>;
+  readOn?: FieldPolicy<any> | FieldReadFunction<any>;
+  user?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type FeeFreeTicketWalletKeySpecifier = (
+  | 'capacity'
+  | 'earnActions'
+  | 'expired'
+  | 'live'
+  | 'used'
+  | FeeFreeTicketWalletKeySpecifier
+)[];
+export type FeeFreeTicketWalletFieldPolicy = {
+  capacity?: FieldPolicy<any> | FieldReadFunction<any>;
+  earnActions?: FieldPolicy<any> | FieldReadFunction<any>;
+  expired?: FieldPolicy<any> | FieldReadFunction<any>;
+  live?: FieldPolicy<any> | FieldReadFunction<any>;
+  used?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type FloatStatHistoryKeySpecifier = ('timestamp' | 'value' | FloatStatHistoryKeySpecifier)[];
 export type FloatStatHistoryFieldPolicy = {
@@ -14512,12 +16037,28 @@ export type GlobalSearchV2ResultNFTFieldPolicy = {
   wrappedImageContentTypes?: FieldPolicy<any> | FieldReadFunction<any>;
   wrappedImageData?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type GlobalSearchV2ResultTagKeySpecifier = (
+  | 'artistId'
+  | 'artistName'
+  | 'artistSlug'
+  | 'label'
+  | 'slug'
+  | GlobalSearchV2ResultTagKeySpecifier
+)[];
+export type GlobalSearchV2ResultTagFieldPolicy = {
+  artistId?: FieldPolicy<any> | FieldReadFunction<any>;
+  artistName?: FieldPolicy<any> | FieldReadFunction<any>;
+  artistSlug?: FieldPolicy<any> | FieldReadFunction<any>;
+  label?: FieldPolicy<any> | FieldReadFunction<any>;
+  slug?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type GlobalSearchV2ResultsKeySpecifier = (
   | 'accounts'
   | 'artists'
   | 'collections'
   | 'editions'
   | 'nfts'
+  | 'tags'
   | GlobalSearchV2ResultsKeySpecifier
 )[];
 export type GlobalSearchV2ResultsFieldPolicy = {
@@ -14526,6 +16067,74 @@ export type GlobalSearchV2ResultsFieldPolicy = {
   collections?: FieldPolicy<any> | FieldReadFunction<any>;
   editions?: FieldPolicy<any> | FieldReadFunction<any>;
   nfts?: FieldPolicy<any> | FieldReadFunction<any>;
+  tags?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type GondiListingsComparisonKeySpecifier = (
+  | 'averageSavingPercent'
+  | 'exclusiveListings'
+  | 'exclusiveSampleNfts'
+  | 'gondiFloorCollections'
+  | 'gondiFloorItems'
+  | 'gondiFloorSampleNfts'
+  | 'gondiListings'
+  | 'itemsCheaperOnGondi'
+  | 'itemsListedOnBoth'
+  | 'medianDiscountPercent'
+  | 'openseaFloorCollections'
+  | 'totalDifferenceEth'
+  | 'totalSavingEth'
+  | GondiListingsComparisonKeySpecifier
+)[];
+export type GondiListingsComparisonFieldPolicy = {
+  averageSavingPercent?: FieldPolicy<any> | FieldReadFunction<any>;
+  exclusiveListings?: FieldPolicy<any> | FieldReadFunction<any>;
+  exclusiveSampleNfts?: FieldPolicy<any> | FieldReadFunction<any>;
+  gondiFloorCollections?: FieldPolicy<any> | FieldReadFunction<any>;
+  gondiFloorItems?: FieldPolicy<any> | FieldReadFunction<any>;
+  gondiFloorSampleNfts?: FieldPolicy<any> | FieldReadFunction<any>;
+  gondiListings?: FieldPolicy<any> | FieldReadFunction<any>;
+  itemsCheaperOnGondi?: FieldPolicy<any> | FieldReadFunction<any>;
+  itemsListedOnBoth?: FieldPolicy<any> | FieldReadFunction<any>;
+  medianDiscountPercent?: FieldPolicy<any> | FieldReadFunction<any>;
+  openseaFloorCollections?: FieldPolicy<any> | FieldReadFunction<any>;
+  totalDifferenceEth?: FieldPolicy<any> | FieldReadFunction<any>;
+  totalSavingEth?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type GondiListingsDealsKeySpecifier = (
+  | 'atOrUnderTopOffer'
+  | 'belowValuation'
+  | 'buyableWithLoan'
+  | 'largestValuationDiscountPercent'
+  | 'lowestUpfrontEth'
+  | 'nearTopOffer'
+  | GondiListingsDealsKeySpecifier
+)[];
+export type GondiListingsDealsFieldPolicy = {
+  atOrUnderTopOffer?: FieldPolicy<any> | FieldReadFunction<any>;
+  belowValuation?: FieldPolicy<any> | FieldReadFunction<any>;
+  buyableWithLoan?: FieldPolicy<any> | FieldReadFunction<any>;
+  largestValuationDiscountPercent?: FieldPolicy<any> | FieldReadFunction<any>;
+  lowestUpfrontEth?: FieldPolicy<any> | FieldReadFunction<any>;
+  nearTopOffer?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type GondiListingsLastDayKeySpecifier = (
+  | 'largestPriceDropPercent'
+  | 'newListingCollections'
+  | 'newListingSampleNfts'
+  | 'newListings'
+  | 'newListingsValueEth'
+  | 'priceDropSampleNfts'
+  | 'priceDrops'
+  | GondiListingsLastDayKeySpecifier
+)[];
+export type GondiListingsLastDayFieldPolicy = {
+  largestPriceDropPercent?: FieldPolicy<any> | FieldReadFunction<any>;
+  newListingCollections?: FieldPolicy<any> | FieldReadFunction<any>;
+  newListingSampleNfts?: FieldPolicy<any> | FieldReadFunction<any>;
+  newListings?: FieldPolicy<any> | FieldReadFunction<any>;
+  newListingsValueEth?: FieldPolicy<any> | FieldReadFunction<any>;
+  priceDropSampleNfts?: FieldPolicy<any> | FieldReadFunction<any>;
+  priceDrops?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type HolderKeySpecifier = (
   | 'acquired'
@@ -14688,6 +16297,58 @@ export type ItemLoanOptionEdgeFieldPolicy = {
   cursor?: FieldPolicy<any> | FieldReadFunction<any>;
   node?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type ItemReferralRewardKeySpecifier = (
+  | 'createdAt'
+  | 'currencyAddress'
+  | 'feeAmount'
+  | 'id'
+  | 'paidAt'
+  | 'paidTxHash'
+  | 'sale'
+  | ItemReferralRewardKeySpecifier
+)[];
+export type ItemReferralRewardFieldPolicy = {
+  createdAt?: FieldPolicy<any> | FieldReadFunction<any>;
+  currencyAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  feeAmount?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  paidAt?: FieldPolicy<any> | FieldReadFunction<any>;
+  paidTxHash?: FieldPolicy<any> | FieldReadFunction<any>;
+  sale?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ItemReferralRewardConnectionKeySpecifier = (
+  | 'edges'
+  | 'pageInfo'
+  | 'totalCount'
+  | ItemReferralRewardConnectionKeySpecifier
+)[];
+export type ItemReferralRewardConnectionFieldPolicy = {
+  edges?: FieldPolicy<any> | FieldReadFunction<any>;
+  pageInfo?: FieldPolicy<any> | FieldReadFunction<any>;
+  totalCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ItemReferralRewardEdgeKeySpecifier = (
+  | 'cursor'
+  | 'node'
+  | ItemReferralRewardEdgeKeySpecifier
+)[];
+export type ItemReferralRewardEdgeFieldPolicy = {
+  cursor?: FieldPolicy<any> | FieldReadFunction<any>;
+  node?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ItemReferralTotalKeySpecifier = (
+  | 'currencyAddress'
+  | 'earned'
+  | 'paid'
+  | 'saleCount'
+  | ItemReferralTotalKeySpecifier
+)[];
+export type ItemReferralTotalFieldPolicy = {
+  currencyAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  earned?: FieldPolicy<any> | FieldReadFunction<any>;
+  paid?: FieldPolicy<any> | FieldReadFunction<any>;
+  saleCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type LendingMarketCurrencyAmountKeySpecifier = (
   | 'amount'
   | 'currencyAddress'
@@ -14702,6 +16363,15 @@ export type LendingMarketCurrencyAmountFieldPolicy = {
   decimals?: FieldPolicy<any> | FieldReadFunction<any>;
   symbol?: FieldPolicy<any> | FieldReadFunction<any>;
   usdAmount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type LendingMarketDailyOriginationKeySpecifier = (
+  | 'day'
+  | 'originatedUsd'
+  | LendingMarketDailyOriginationKeySpecifier
+)[];
+export type LendingMarketDailyOriginationFieldPolicy = {
+  day?: FieldPolicy<any> | FieldReadFunction<any>;
+  originatedUsd?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type LendingMarketPeriodStatisticsKeySpecifier = (
   | 'accruedDeltaPct'
@@ -14743,6 +16413,7 @@ export type LendingMarketPulseKeySpecifier = (
   | 'accruedTodayUsd'
   | 'asOf'
   | 'newLoans24h'
+  | 'originatedByDay'
   | 'outstandingPrincipalUsd'
   | 'paidInterest30dUsd'
   | 'periods'
@@ -14754,6 +16425,7 @@ export type LendingMarketPulseFieldPolicy = {
   accruedTodayUsd?: FieldPolicy<any> | FieldReadFunction<any>;
   asOf?: FieldPolicy<any> | FieldReadFunction<any>;
   newLoans24h?: FieldPolicy<any> | FieldReadFunction<any>;
+  originatedByDay?: FieldPolicy<any> | FieldReadFunction<any>;
   outstandingPrincipalUsd?: FieldPolicy<any> | FieldReadFunction<any>;
   paidInterest30dUsd?: FieldPolicy<any> | FieldReadFunction<any>;
   periods?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -14932,6 +16604,19 @@ export type ListingEndingFieldPolicy = {
   kind?: FieldPolicy<any> | FieldReadFunction<any>;
   order?: FieldPolicy<any> | FieldReadFunction<any>;
   subjectId?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type ListingTagsKeySpecifier = (
+  | 'belowValuationPercent'
+  | 'cheaperThanOpenSeaPercent'
+  | 'isNew'
+  | 'priceDropPercent'
+  | ListingTagsKeySpecifier
+)[];
+export type ListingTagsFieldPolicy = {
+  belowValuationPercent?: FieldPolicy<any> | FieldReadFunction<any>;
+  cheaperThanOpenSeaPercent?: FieldPolicy<any> | FieldReadFunction<any>;
+  isNew?: FieldPolicy<any> | FieldReadFunction<any>;
+  priceDropPercent?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type LiveBidKeySpecifier = (
   | 'collectionId'
@@ -15745,6 +17430,78 @@ export type LostSourceNotificationFieldPolicy = {
   readOn?: FieldPolicy<any> | FieldReadFunction<any>;
   user?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type MarketAnalyticsKeySpecifier = (
+  | 'collectionId'
+  | 'days'
+  | 'marketCapShareCollectionId'
+  | 'previousDays'
+  | MarketAnalyticsKeySpecifier
+)[];
+export type MarketAnalyticsFieldPolicy = {
+  collectionId?: FieldPolicy<any> | FieldReadFunction<any>;
+  days?: FieldPolicy<any> | FieldReadFunction<any>;
+  marketCapShareCollectionId?: FieldPolicy<any> | FieldReadFunction<any>;
+  previousDays?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type MarketAnalyticsDayKeySpecifier = (
+  | 'activeWallets'
+  | 'buySalesCount'
+  | 'buyVolumeEth'
+  | 'buyVolumeUsd'
+  | 'costBucketsFloor'
+  | 'costBucketsValue'
+  | 'estimatedValueBackCalculated'
+  | 'estimatedValueEth'
+  | 'estimatedValueShare'
+  | 'ethUsd'
+  | 'floorEth'
+  | 'holderItems'
+  | 'holdersCostEth'
+  | 'itemsInProfitFloor'
+  | 'itemsInProfitValue'
+  | 'marketCapEth'
+  | 'marketCapShare'
+  | 'salesCount'
+  | 'sellSalesCount'
+  | 'sellVolumeEth'
+  | 'sellVolumeUsd'
+  | 'timestamp'
+  | 'topOfferEth'
+  | 'uniqueBuyers'
+  | 'uniqueSellers'
+  | 'volumeEth'
+  | 'volumeUsd'
+  | MarketAnalyticsDayKeySpecifier
+)[];
+export type MarketAnalyticsDayFieldPolicy = {
+  activeWallets?: FieldPolicy<any> | FieldReadFunction<any>;
+  buySalesCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  buyVolumeEth?: FieldPolicy<any> | FieldReadFunction<any>;
+  buyVolumeUsd?: FieldPolicy<any> | FieldReadFunction<any>;
+  costBucketsFloor?: FieldPolicy<any> | FieldReadFunction<any>;
+  costBucketsValue?: FieldPolicy<any> | FieldReadFunction<any>;
+  estimatedValueBackCalculated?: FieldPolicy<any> | FieldReadFunction<any>;
+  estimatedValueEth?: FieldPolicy<any> | FieldReadFunction<any>;
+  estimatedValueShare?: FieldPolicy<any> | FieldReadFunction<any>;
+  ethUsd?: FieldPolicy<any> | FieldReadFunction<any>;
+  floorEth?: FieldPolicy<any> | FieldReadFunction<any>;
+  holderItems?: FieldPolicy<any> | FieldReadFunction<any>;
+  holdersCostEth?: FieldPolicy<any> | FieldReadFunction<any>;
+  itemsInProfitFloor?: FieldPolicy<any> | FieldReadFunction<any>;
+  itemsInProfitValue?: FieldPolicy<any> | FieldReadFunction<any>;
+  marketCapEth?: FieldPolicy<any> | FieldReadFunction<any>;
+  marketCapShare?: FieldPolicy<any> | FieldReadFunction<any>;
+  salesCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  sellSalesCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  sellVolumeEth?: FieldPolicy<any> | FieldReadFunction<any>;
+  sellVolumeUsd?: FieldPolicy<any> | FieldReadFunction<any>;
+  timestamp?: FieldPolicy<any> | FieldReadFunction<any>;
+  topOfferEth?: FieldPolicy<any> | FieldReadFunction<any>;
+  uniqueBuyers?: FieldPolicy<any> | FieldReadFunction<any>;
+  uniqueSellers?: FieldPolicy<any> | FieldReadFunction<any>;
+  volumeEth?: FieldPolicy<any> | FieldReadFunction<any>;
+  volumeUsd?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type MarketDepthLevelKeySpecifier = (
   | 'priceNative'
   | 'quantity'
@@ -16068,6 +17825,7 @@ export type MutationKeySpecifier = (
   | 'addOrUpdateTopUpRequest'
   | 'addRecipientWallet'
   | 'cancelSaleAuction'
+  | 'cancelTradeIn'
   | 'cancelTradeOrders'
   | 'completeTwitterVerification'
   | 'createAutoBidRule'
@@ -16105,6 +17863,7 @@ export type MutationKeySpecifier = (
   | 'markNotificationsAsRead'
   | 'nameRecipientWallet'
   | 'placeSaleAuctionBid'
+  | 'prepareDropMintWithLoan'
   | 'publishBidWithLoanOrder'
   | 'publishBulkOrdersForNfts'
   | 'publishBuyNowPayLaterOrder'
@@ -16115,9 +17874,12 @@ export type MutationKeySpecifier = (
   | 'publishOrderForNftSet'
   | 'publishOrderForTrait'
   | 'publishSellAndRepayOrder'
+  | 'publishTradeInRequest'
   | 'recordGalleryVisit'
   | 'recordImportShortLinkOpen'
+  | 'recordItemReferral'
   | 'recordItemVisit'
+  | 'refreshAccessToken'
   | 'refreshNftMetadata'
   | 'registerDevicePushToken'
   | 'registerDropDeployment'
@@ -16129,6 +17891,7 @@ export type MutationKeySpecifier = (
   | 'removeRecipientWallet'
   | 'removeRenegotiationRequest'
   | 'removeTopUpRequest'
+  | 'requestDropReview'
   | 'resendVerificationEmail'
   | 'saveItemBrowseList'
   | 'saveRenegotiationSignedOffer'
@@ -16139,6 +17902,7 @@ export type MutationKeySpecifier = (
   | 'setDropStages'
   | 'setMinimumOfferAmount'
   | 'setNftWatchNotifications'
+  | 'setNotificationLanguage'
   | 'setNotificationPreferences'
   | 'setReferral'
   | 'setSaleAuctionPaddleName'
@@ -16172,6 +17936,7 @@ export type MutationFieldPolicy = {
   addOrUpdateTopUpRequest?: FieldPolicy<any> | FieldReadFunction<any>;
   addRecipientWallet?: FieldPolicy<any> | FieldReadFunction<any>;
   cancelSaleAuction?: FieldPolicy<any> | FieldReadFunction<any>;
+  cancelTradeIn?: FieldPolicy<any> | FieldReadFunction<any>;
   cancelTradeOrders?: FieldPolicy<any> | FieldReadFunction<any>;
   completeTwitterVerification?: FieldPolicy<any> | FieldReadFunction<any>;
   createAutoBidRule?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -16209,6 +17974,7 @@ export type MutationFieldPolicy = {
   markNotificationsAsRead?: FieldPolicy<any> | FieldReadFunction<any>;
   nameRecipientWallet?: FieldPolicy<any> | FieldReadFunction<any>;
   placeSaleAuctionBid?: FieldPolicy<any> | FieldReadFunction<any>;
+  prepareDropMintWithLoan?: FieldPolicy<any> | FieldReadFunction<any>;
   publishBidWithLoanOrder?: FieldPolicy<any> | FieldReadFunction<any>;
   publishBulkOrdersForNfts?: FieldPolicy<any> | FieldReadFunction<any>;
   publishBuyNowPayLaterOrder?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -16219,9 +17985,12 @@ export type MutationFieldPolicy = {
   publishOrderForNftSet?: FieldPolicy<any> | FieldReadFunction<any>;
   publishOrderForTrait?: FieldPolicy<any> | FieldReadFunction<any>;
   publishSellAndRepayOrder?: FieldPolicy<any> | FieldReadFunction<any>;
+  publishTradeInRequest?: FieldPolicy<any> | FieldReadFunction<any>;
   recordGalleryVisit?: FieldPolicy<any> | FieldReadFunction<any>;
   recordImportShortLinkOpen?: FieldPolicy<any> | FieldReadFunction<any>;
+  recordItemReferral?: FieldPolicy<any> | FieldReadFunction<any>;
   recordItemVisit?: FieldPolicy<any> | FieldReadFunction<any>;
+  refreshAccessToken?: FieldPolicy<any> | FieldReadFunction<any>;
   refreshNftMetadata?: FieldPolicy<any> | FieldReadFunction<any>;
   registerDevicePushToken?: FieldPolicy<any> | FieldReadFunction<any>;
   registerDropDeployment?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -16233,6 +18002,7 @@ export type MutationFieldPolicy = {
   removeRecipientWallet?: FieldPolicy<any> | FieldReadFunction<any>;
   removeRenegotiationRequest?: FieldPolicy<any> | FieldReadFunction<any>;
   removeTopUpRequest?: FieldPolicy<any> | FieldReadFunction<any>;
+  requestDropReview?: FieldPolicy<any> | FieldReadFunction<any>;
   resendVerificationEmail?: FieldPolicy<any> | FieldReadFunction<any>;
   saveItemBrowseList?: FieldPolicy<any> | FieldReadFunction<any>;
   saveRenegotiationSignedOffer?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -16243,6 +18013,7 @@ export type MutationFieldPolicy = {
   setDropStages?: FieldPolicy<any> | FieldReadFunction<any>;
   setMinimumOfferAmount?: FieldPolicy<any> | FieldReadFunction<any>;
   setNftWatchNotifications?: FieldPolicy<any> | FieldReadFunction<any>;
+  setNotificationLanguage?: FieldPolicy<any> | FieldReadFunction<any>;
   setNotificationPreferences?: FieldPolicy<any> | FieldReadFunction<any>;
   setReferral?: FieldPolicy<any> | FieldReadFunction<any>;
   setSaleAuctionPaddleName?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -16286,11 +18057,13 @@ export type NFTKeySpecifier = (
   | 'erc1155Supply'
   | 'erc1155TotalBalance'
   | 'expirationDate'
+  | 'genre'
   | 'id'
   | 'image'
   | 'isExcluded'
   | 'isFlagged'
   | 'isFollowed'
+  | 'issuedSupply'
   | 'itemType'
   | 'listed'
   | 'marketPlaceOfPrice'
@@ -16308,8 +18081,11 @@ export type NFTKeySpecifier = (
   | 'priceCurrencyAddress'
   | 'rarityRank'
   | 'rarityScore'
+  | 'royalties'
   | 'saleAuction'
+  | 'singleItemVaultIds'
   | 'statistics'
+  | 'tags'
   | 'tokenId'
   | 'traits'
   | 'url'
@@ -16341,11 +18117,13 @@ export type NFTFieldPolicy = {
   erc1155Supply?: FieldPolicy<any> | FieldReadFunction<any>;
   erc1155TotalBalance?: FieldPolicy<any> | FieldReadFunction<any>;
   expirationDate?: FieldPolicy<any> | FieldReadFunction<any>;
+  genre?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
   image?: FieldPolicy<any> | FieldReadFunction<any>;
   isExcluded?: FieldPolicy<any> | FieldReadFunction<any>;
   isFlagged?: FieldPolicy<any> | FieldReadFunction<any>;
   isFollowed?: FieldPolicy<any> | FieldReadFunction<any>;
+  issuedSupply?: FieldPolicy<any> | FieldReadFunction<any>;
   itemType?: FieldPolicy<any> | FieldReadFunction<any>;
   listed?: FieldPolicy<any> | FieldReadFunction<any>;
   marketPlaceOfPrice?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -16363,8 +18141,11 @@ export type NFTFieldPolicy = {
   priceCurrencyAddress?: FieldPolicy<any> | FieldReadFunction<any>;
   rarityRank?: FieldPolicy<any> | FieldReadFunction<any>;
   rarityScore?: FieldPolicy<any> | FieldReadFunction<any>;
+  royalties?: FieldPolicy<any> | FieldReadFunction<any>;
   saleAuction?: FieldPolicy<any> | FieldReadFunction<any>;
+  singleItemVaultIds?: FieldPolicy<any> | FieldReadFunction<any>;
   statistics?: FieldPolicy<any> | FieldReadFunction<any>;
+  tags?: FieldPolicy<any> | FieldReadFunction<any>;
   tokenId?: FieldPolicy<any> | FieldReadFunction<any>;
   traits?: FieldPolicy<any> | FieldReadFunction<any>;
   url?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -16398,6 +18179,7 @@ export type NFTPriceSampleKeySpecifier = (
   | 'bestOfferForBuyWithLoan'
   | 'currencyAddress'
   | 'id'
+  | 'listingTags'
   | 'order'
   | 'orderId'
   | 'surveyedId'
@@ -16410,12 +18192,66 @@ export type NFTPriceSampleFieldPolicy = {
   bestOfferForBuyWithLoan?: FieldPolicy<any> | FieldReadFunction<any>;
   currencyAddress?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
+  listingTags?: FieldPolicy<any> | FieldReadFunction<any>;
   order?: FieldPolicy<any> | FieldReadFunction<any>;
   orderId?: FieldPolicy<any> | FieldReadFunction<any>;
   surveyedId?: FieldPolicy<any> | FieldReadFunction<any>;
   taker?: FieldPolicy<any> | FieldReadFunction<any>;
   timestamp?: FieldPolicy<any> | FieldReadFunction<any>;
   value?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type NativeOrderUpdateKeySpecifier = (
+  | 'blockchain'
+  | 'change'
+  | 'collectionId'
+  | 'contractAddress'
+  | 'currencyAddress'
+  | 'endPrice'
+  | 'evmOrder'
+  | 'executions'
+  | 'expiration'
+  | 'fees'
+  | 'isAsk'
+  | 'maker'
+  | 'marketPlaceAddress'
+  | 'maxExecutions'
+  | 'netAmount'
+  | 'orderId'
+  | 'orderType'
+  | 'originalId'
+  | 'price'
+  | 'signature'
+  | 'slug'
+  | 'startTime'
+  | 'taker'
+  | 'tokenId'
+  | NativeOrderUpdateKeySpecifier
+)[];
+export type NativeOrderUpdateFieldPolicy = {
+  blockchain?: FieldPolicy<any> | FieldReadFunction<any>;
+  change?: FieldPolicy<any> | FieldReadFunction<any>;
+  collectionId?: FieldPolicy<any> | FieldReadFunction<any>;
+  contractAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  currencyAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  endPrice?: FieldPolicy<any> | FieldReadFunction<any>;
+  evmOrder?: FieldPolicy<any> | FieldReadFunction<any>;
+  executions?: FieldPolicy<any> | FieldReadFunction<any>;
+  expiration?: FieldPolicy<any> | FieldReadFunction<any>;
+  fees?: FieldPolicy<any> | FieldReadFunction<any>;
+  isAsk?: FieldPolicy<any> | FieldReadFunction<any>;
+  maker?: FieldPolicy<any> | FieldReadFunction<any>;
+  marketPlaceAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  maxExecutions?: FieldPolicy<any> | FieldReadFunction<any>;
+  netAmount?: FieldPolicy<any> | FieldReadFunction<any>;
+  orderId?: FieldPolicy<any> | FieldReadFunction<any>;
+  orderType?: FieldPolicy<any> | FieldReadFunction<any>;
+  originalId?: FieldPolicy<any> | FieldReadFunction<any>;
+  price?: FieldPolicy<any> | FieldReadFunction<any>;
+  signature?: FieldPolicy<any> | FieldReadFunction<any>;
+  slug?: FieldPolicy<any> | FieldReadFunction<any>;
+  startTime?: FieldPolicy<any> | FieldReadFunction<any>;
+  taker?: FieldPolicy<any> | FieldReadFunction<any>;
+  tokenId?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type NeedsActionItemKeySpecifier = (
   | 'deadline'
@@ -17554,6 +19390,7 @@ export type PortfolioValuationDayFieldPolicy = {
   valuedNfts?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type QueryKeySpecifier = (
+  | 'analyticsCollections'
   | 'collectionMarketDepth'
   | 'collectionsSnapshot'
   | 'dealReadiness'
@@ -17565,6 +19402,7 @@ export type QueryKeySpecifier = (
   | 'getAddressByUsername'
   | 'getArtist'
   | 'getArtistBySlug'
+  | 'getArtistsMarketSummary'
   | 'getBidWithLoanFill'
   | 'getBorrowingPower'
   | 'getCancelAllNftOrdersCalldata'
@@ -17579,8 +19417,11 @@ export type QueryKeySpecifier = (
   | 'getDrop'
   | 'getDropMintEligibility'
   | 'getEditionBySlug'
+  | 'getFeeFreeTicketEligibility'
+  | 'getFeeFreeTickets'
   | 'getFeedId'
   | 'getFulfillManyOrdersCalldata'
+  | 'getItemReferralTotals'
   | 'getLendingMarketPulse'
   | 'getLiquidityProgramCollections'
   | 'getListingById'
@@ -17616,9 +19457,13 @@ export type QueryKeySpecifier = (
   | 'getWalletFollowStats'
   | 'getWalletHoldingsSummary'
   | 'getWalletLendingSummary'
+  | 'getWalletLoanOffersSummary'
   | 'getWalletTradingSummary'
   | 'globalSearch'
   | 'globalSearchV2'
+  | 'gondiListingsComparison'
+  | 'gondiListingsDeals'
+  | 'gondiListingsLastDay'
   | 'homeOpportunities'
   | 'importShortLink'
   | 'importableGalleries'
@@ -17650,6 +19495,7 @@ export type QueryKeySpecifier = (
   | 'listCollectionsWithLoans'
   | 'listCurrencies'
   | 'listDeals'
+  | 'listDropMints'
   | 'listDrops'
   | 'listEditionFollows'
   | 'listEditions'
@@ -17657,6 +19503,8 @@ export type QueryKeySpecifier = (
   | 'listEventPoints'
   | 'listEvents'
   | 'listGalleries'
+  | 'listItemReferralExcludedCollectionIds'
+  | 'listItemReferralRewards'
   | 'listListings'
   | 'listListingsForSale'
   | 'listLoanActivities'
@@ -17690,12 +19538,15 @@ export type QueryKeySpecifier = (
   | 'listSimilarCollectorsTo'
   | 'listSitemapNfts'
   | 'listSources'
+  | 'listTradeInMatches'
+  | 'listTradeInRequests'
   | 'listUsers'
   | 'listWalletFlipCollections'
   | 'listWalletFlips'
   | 'listWalletFollowers'
   | 'listWalletFollowing'
   | 'loanDeals'
+  | 'marketAnalytics'
   | 'me'
   | 'minimumOfferAmount'
   | 'mostViewedGalleries'
@@ -17707,11 +19558,14 @@ export type QueryKeySpecifier = (
   | 'previewNftSetCondition'
   | 'previewRenegotiationCompetition'
   | 'telegramConnection'
+  | 'topTrade'
+  | 'tradeInReach'
   | 'webPushPublicKey'
   | 'welcome'
   | QueryKeySpecifier
 )[];
 export type QueryFieldPolicy = {
+  analyticsCollections?: FieldPolicy<any> | FieldReadFunction<any>;
   collectionMarketDepth?: FieldPolicy<any> | FieldReadFunction<any>;
   collectionsSnapshot?: FieldPolicy<any> | FieldReadFunction<any>;
   dealReadiness?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -17723,6 +19577,7 @@ export type QueryFieldPolicy = {
   getAddressByUsername?: FieldPolicy<any> | FieldReadFunction<any>;
   getArtist?: FieldPolicy<any> | FieldReadFunction<any>;
   getArtistBySlug?: FieldPolicy<any> | FieldReadFunction<any>;
+  getArtistsMarketSummary?: FieldPolicy<any> | FieldReadFunction<any>;
   getBidWithLoanFill?: FieldPolicy<any> | FieldReadFunction<any>;
   getBorrowingPower?: FieldPolicy<any> | FieldReadFunction<any>;
   getCancelAllNftOrdersCalldata?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -17737,8 +19592,11 @@ export type QueryFieldPolicy = {
   getDrop?: FieldPolicy<any> | FieldReadFunction<any>;
   getDropMintEligibility?: FieldPolicy<any> | FieldReadFunction<any>;
   getEditionBySlug?: FieldPolicy<any> | FieldReadFunction<any>;
+  getFeeFreeTicketEligibility?: FieldPolicy<any> | FieldReadFunction<any>;
+  getFeeFreeTickets?: FieldPolicy<any> | FieldReadFunction<any>;
   getFeedId?: FieldPolicy<any> | FieldReadFunction<any>;
   getFulfillManyOrdersCalldata?: FieldPolicy<any> | FieldReadFunction<any>;
+  getItemReferralTotals?: FieldPolicy<any> | FieldReadFunction<any>;
   getLendingMarketPulse?: FieldPolicy<any> | FieldReadFunction<any>;
   getLiquidityProgramCollections?: FieldPolicy<any> | FieldReadFunction<any>;
   getListingById?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -17774,9 +19632,13 @@ export type QueryFieldPolicy = {
   getWalletFollowStats?: FieldPolicy<any> | FieldReadFunction<any>;
   getWalletHoldingsSummary?: FieldPolicy<any> | FieldReadFunction<any>;
   getWalletLendingSummary?: FieldPolicy<any> | FieldReadFunction<any>;
+  getWalletLoanOffersSummary?: FieldPolicy<any> | FieldReadFunction<any>;
   getWalletTradingSummary?: FieldPolicy<any> | FieldReadFunction<any>;
   globalSearch?: FieldPolicy<any> | FieldReadFunction<any>;
   globalSearchV2?: FieldPolicy<any> | FieldReadFunction<any>;
+  gondiListingsComparison?: FieldPolicy<any> | FieldReadFunction<any>;
+  gondiListingsDeals?: FieldPolicy<any> | FieldReadFunction<any>;
+  gondiListingsLastDay?: FieldPolicy<any> | FieldReadFunction<any>;
   homeOpportunities?: FieldPolicy<any> | FieldReadFunction<any>;
   importShortLink?: FieldPolicy<any> | FieldReadFunction<any>;
   importableGalleries?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -17808,6 +19670,7 @@ export type QueryFieldPolicy = {
   listCollectionsWithLoans?: FieldPolicy<any> | FieldReadFunction<any>;
   listCurrencies?: FieldPolicy<any> | FieldReadFunction<any>;
   listDeals?: FieldPolicy<any> | FieldReadFunction<any>;
+  listDropMints?: FieldPolicy<any> | FieldReadFunction<any>;
   listDrops?: FieldPolicy<any> | FieldReadFunction<any>;
   listEditionFollows?: FieldPolicy<any> | FieldReadFunction<any>;
   listEditions?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -17815,6 +19678,8 @@ export type QueryFieldPolicy = {
   listEventPoints?: FieldPolicy<any> | FieldReadFunction<any>;
   listEvents?: FieldPolicy<any> | FieldReadFunction<any>;
   listGalleries?: FieldPolicy<any> | FieldReadFunction<any>;
+  listItemReferralExcludedCollectionIds?: FieldPolicy<any> | FieldReadFunction<any>;
+  listItemReferralRewards?: FieldPolicy<any> | FieldReadFunction<any>;
   listListings?: FieldPolicy<any> | FieldReadFunction<any>;
   listListingsForSale?: FieldPolicy<any> | FieldReadFunction<any>;
   listLoanActivities?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -17848,12 +19713,15 @@ export type QueryFieldPolicy = {
   listSimilarCollectorsTo?: FieldPolicy<any> | FieldReadFunction<any>;
   listSitemapNfts?: FieldPolicy<any> | FieldReadFunction<any>;
   listSources?: FieldPolicy<any> | FieldReadFunction<any>;
+  listTradeInMatches?: FieldPolicy<any> | FieldReadFunction<any>;
+  listTradeInRequests?: FieldPolicy<any> | FieldReadFunction<any>;
   listUsers?: FieldPolicy<any> | FieldReadFunction<any>;
   listWalletFlipCollections?: FieldPolicy<any> | FieldReadFunction<any>;
   listWalletFlips?: FieldPolicy<any> | FieldReadFunction<any>;
   listWalletFollowers?: FieldPolicy<any> | FieldReadFunction<any>;
   listWalletFollowing?: FieldPolicy<any> | FieldReadFunction<any>;
   loanDeals?: FieldPolicy<any> | FieldReadFunction<any>;
+  marketAnalytics?: FieldPolicy<any> | FieldReadFunction<any>;
   me?: FieldPolicy<any> | FieldReadFunction<any>;
   minimumOfferAmount?: FieldPolicy<any> | FieldReadFunction<any>;
   mostViewedGalleries?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -17865,6 +19733,8 @@ export type QueryFieldPolicy = {
   previewNftSetCondition?: FieldPolicy<any> | FieldReadFunction<any>;
   previewRenegotiationCompetition?: FieldPolicy<any> | FieldReadFunction<any>;
   telegramConnection?: FieldPolicy<any> | FieldReadFunction<any>;
+  topTrade?: FieldPolicy<any> | FieldReadFunction<any>;
+  tradeInReach?: FieldPolicy<any> | FieldReadFunction<any>;
   webPushPublicKey?: FieldPolicy<any> | FieldReadFunction<any>;
   welcome?: FieldPolicy<any> | FieldReadFunction<any>;
 };
@@ -18068,6 +19938,7 @@ export type SaleKeySpecifier = (
   | 'timestamp'
   | 'txHash'
   | 'usdcPriceAtTimestamp'
+  | 'viaGondi'
   | SaleKeySpecifier
 )[];
 export type SaleFieldPolicy = {
@@ -18092,6 +19963,7 @@ export type SaleFieldPolicy = {
   timestamp?: FieldPolicy<any> | FieldReadFunction<any>;
   txHash?: FieldPolicy<any> | FieldReadFunction<any>;
   usdcPriceAtTimestamp?: FieldPolicy<any> | FieldReadFunction<any>;
+  viaGondi?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type SaleAuctionKeySpecifier = (
   | 'bidCount'
@@ -19076,14 +20948,18 @@ export type StealthRevealedGroupFieldPolicy = {
 export type SubscriptionKeySpecifier = (
   | 'activityUpdates'
   | 'bidUpdates'
+  | 'dropMintUpdates'
   | 'lendingMarketStatisticsUpdates'
+  | 'nativeOrderUpdates'
   | 'saleListingUpdates'
   | SubscriptionKeySpecifier
 )[];
 export type SubscriptionFieldPolicy = {
   activityUpdates?: FieldPolicy<any> | FieldReadFunction<any>;
   bidUpdates?: FieldPolicy<any> | FieldReadFunction<any>;
+  dropMintUpdates?: FieldPolicy<any> | FieldReadFunction<any>;
   lendingMarketStatisticsUpdates?: FieldPolicy<any> | FieldReadFunction<any>;
+  nativeOrderUpdates?: FieldPolicy<any> | FieldReadFunction<any>;
   saleListingUpdates?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type SwapQuoteKeySpecifier = ('feeBps' | 'rate' | 'slippageBps' | SwapQuoteKeySpecifier)[];
@@ -19091,6 +20967,11 @@ export type SwapQuoteFieldPolicy = {
   feeBps?: FieldPolicy<any> | FieldReadFunction<any>;
   rate?: FieldPolicy<any> | FieldReadFunction<any>;
   slippageBps?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TagKeySpecifier = ('label' | 'slug' | TagKeySpecifier)[];
+export type TagFieldPolicy = {
+  label?: FieldPolicy<any> | FieldReadFunction<any>;
+  slug?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type TelegramConnectionKeySpecifier = ('linkedOn' | TelegramConnectionKeySpecifier)[];
 export type TelegramConnectionFieldPolicy = {
@@ -19167,6 +21048,11 @@ export type TopLendersFieldPolicy = {
   totalCount?: FieldPolicy<any> | FieldReadFunction<any>;
   viewerRank?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type TopTradeKeySpecifier = ('deal' | 'valueEth' | TopTradeKeySpecifier)[];
+export type TopTradeFieldPolicy = {
+  deal?: FieldPolicy<any> | FieldReadFunction<any>;
+  valueEth?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type TopUpRequestKeySpecifier = (
   | 'createdDate'
   | 'desiredAprBps'
@@ -19219,6 +21105,118 @@ export type TradeAwaitingAnswerFieldPolicy = {
   deal?: FieldPolicy<any> | FieldReadFunction<any>;
   kind?: FieldPolicy<any> | FieldReadFunction<any>;
   subjectId?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInMatchKeySpecifier = ('id' | 'nft' | 'request' | TradeInMatchKeySpecifier)[];
+export type TradeInMatchFieldPolicy = {
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  nft?: FieldPolicy<any> | FieldReadFunction<any>;
+  request?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInMatchConnectionKeySpecifier = (
+  | 'edges'
+  | 'pageInfo'
+  | 'totalCount'
+  | TradeInMatchConnectionKeySpecifier
+)[];
+export type TradeInMatchConnectionFieldPolicy = {
+  edges?: FieldPolicy<any> | FieldReadFunction<any>;
+  pageInfo?: FieldPolicy<any> | FieldReadFunction<any>;
+  totalCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInMatchEdgeKeySpecifier = ('cursor' | 'node' | TradeInMatchEdgeKeySpecifier)[];
+export type TradeInMatchEdgeFieldPolicy = {
+  cursor?: FieldPolicy<any> | FieldReadFunction<any>;
+  node?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInReachKeySpecifier = (
+  | 'matchCount'
+  | 'notifiedItemCount'
+  | 'walletCount'
+  | TradeInReachKeySpecifier
+)[];
+export type TradeInReachFieldPolicy = {
+  matchCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  notifiedItemCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  walletCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInRequestKeySpecifier = (
+  | 'amount'
+  | 'collection'
+  | 'collectionId'
+  | 'createdDate'
+  | 'excludedNftIds'
+  | 'expirationTime'
+  | 'fee'
+  | 'give'
+  | 'giveValue'
+  | 'id'
+  | 'maker'
+  | 'matchCount'
+  | 'notifiedItemCount'
+  | 'status'
+  | 'walletCount'
+  | 'wantAmount'
+  | 'wantNfts'
+  | 'wantTraits'
+  | TradeInRequestKeySpecifier
+)[];
+export type TradeInRequestFieldPolicy = {
+  amount?: FieldPolicy<any> | FieldReadFunction<any>;
+  collection?: FieldPolicy<any> | FieldReadFunction<any>;
+  collectionId?: FieldPolicy<any> | FieldReadFunction<any>;
+  createdDate?: FieldPolicy<any> | FieldReadFunction<any>;
+  excludedNftIds?: FieldPolicy<any> | FieldReadFunction<any>;
+  expirationTime?: FieldPolicy<any> | FieldReadFunction<any>;
+  fee?: FieldPolicy<any> | FieldReadFunction<any>;
+  give?: FieldPolicy<any> | FieldReadFunction<any>;
+  giveValue?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  maker?: FieldPolicy<any> | FieldReadFunction<any>;
+  matchCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  notifiedItemCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  status?: FieldPolicy<any> | FieldReadFunction<any>;
+  walletCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  wantAmount?: FieldPolicy<any> | FieldReadFunction<any>;
+  wantNfts?: FieldPolicy<any> | FieldReadFunction<any>;
+  wantTraits?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInRequestConnectionKeySpecifier = (
+  | 'edges'
+  | 'pageInfo'
+  | 'totalCount'
+  | TradeInRequestConnectionKeySpecifier
+)[];
+export type TradeInRequestConnectionFieldPolicy = {
+  edges?: FieldPolicy<any> | FieldReadFunction<any>;
+  pageInfo?: FieldPolicy<any> | FieldReadFunction<any>;
+  totalCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInRequestEdgeKeySpecifier = ('cursor' | 'node' | TradeInRequestEdgeKeySpecifier)[];
+export type TradeInRequestEdgeFieldPolicy = {
+  cursor?: FieldPolicy<any> | FieldReadFunction<any>;
+  node?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInRequestNotificationKeySpecifier = (
+  | 'createdOn'
+  | 'id'
+  | 'match'
+  | 'notificationType'
+  | 'readOn'
+  | 'user'
+  | TradeInRequestNotificationKeySpecifier
+)[];
+export type TradeInRequestNotificationFieldPolicy = {
+  createdOn?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  match?: FieldPolicy<any> | FieldReadFunction<any>;
+  notificationType?: FieldPolicy<any> | FieldReadFunction<any>;
+  readOn?: FieldPolicy<any> | FieldReadFunction<any>;
+  user?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInTraitKeySpecifier = ('key' | 'values' | TradeInTraitKeySpecifier)[];
+export type TradeInTraitFieldPolicy = {
+  key?: FieldPolicy<any> | FieldReadFunction<any>;
+  values?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type TraitKeySpecifier = (
   | 'collectionId'
@@ -19523,6 +21521,7 @@ export type TraitTypeEdgeFieldPolicy = {
 export type TraitValueKeySpecifier = (
   | 'collectionId'
   | 'id'
+  | 'inLiquidityProgram'
   | 'isDerived'
   | 'isFilterOnly'
   | 'isSynthetic'
@@ -19537,6 +21536,7 @@ export type TraitValueKeySpecifier = (
 export type TraitValueFieldPolicy = {
   collectionId?: FieldPolicy<any> | FieldReadFunction<any>;
   id?: FieldPolicy<any> | FieldReadFunction<any>;
+  inLiquidityProgram?: FieldPolicy<any> | FieldReadFunction<any>;
   isDerived?: FieldPolicy<any> | FieldReadFunction<any>;
   isFilterOnly?: FieldPolicy<any> | FieldReadFunction<any>;
   isSynthetic?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -19657,6 +21657,7 @@ export type UserKeySpecifier = (
   | 'mainMail'
   | 'originalProfilePicture'
   | 'profilePictureId'
+  | 'profilePictureUrl'
   | 'size64ProfilePicture'
   | 'size128ProfilePicture'
   | 'size256ProfilePicture'
@@ -19688,6 +21689,7 @@ export type UserFieldPolicy = {
   mainMail?: FieldPolicy<any> | FieldReadFunction<any>;
   originalProfilePicture?: FieldPolicy<any> | FieldReadFunction<any>;
   profilePictureId?: FieldPolicy<any> | FieldReadFunction<any>;
+  profilePictureUrl?: FieldPolicy<any> | FieldReadFunction<any>;
   size64ProfilePicture?: FieldPolicy<any> | FieldReadFunction<any>;
   size128ProfilePicture?: FieldPolicy<any> | FieldReadFunction<any>;
   size256ProfilePicture?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -19923,6 +21925,30 @@ export type WalletLinkRequestFieldPolicy = {
   subjectId?: FieldPolicy<any> | FieldReadFunction<any>;
   walletAddress?: FieldPolicy<any> | FieldReadFunction<any>;
 };
+export type WalletLoanOffersOfferedKeySpecifier = (
+  | 'amount'
+  | 'currencyAddress'
+  | 'offerCount'
+  | WalletLoanOffersOfferedKeySpecifier
+)[];
+export type WalletLoanOffersOfferedFieldPolicy = {
+  amount?: FieldPolicy<any> | FieldReadFunction<any>;
+  currencyAddress?: FieldPolicy<any> | FieldReadFunction<any>;
+  offerCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type WalletLoanOffersSummaryKeySpecifier = (
+  | 'activeCount'
+  | 'expiringSoonCount'
+  | 'offered'
+  | 'shortOfFundsCount'
+  | WalletLoanOffersSummaryKeySpecifier
+)[];
+export type WalletLoanOffersSummaryFieldPolicy = {
+  activeCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  expiringSoonCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  offered?: FieldPolicy<any> | FieldReadFunction<any>;
+  shortOfFundsCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
 export type WalletTradingSummaryKeySpecifier = (
   | 'borrowCount'
   | 'borrowVolumeUsd'
@@ -20075,6 +22101,13 @@ export type StrictTypedTypePolicies = {
       | (() => undefined | ArtistConnectionKeySpecifier);
     fields?: ArtistConnectionFieldPolicy;
   };
+  ArtistDropNotification?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | ArtistDropNotificationKeySpecifier
+      | (() => undefined | ArtistDropNotificationKeySpecifier);
+    fields?: ArtistDropNotificationFieldPolicy;
+  };
   ArtistEdge?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | ArtistEdgeKeySpecifier | (() => undefined | ArtistEdgeKeySpecifier);
     fields?: ArtistEdgeFieldPolicy;
@@ -20154,6 +22187,13 @@ export type StrictTypedTypePolicies = {
       | (() => undefined | ArtistHoldingEdgeKeySpecifier);
     fields?: ArtistHoldingEdgeFieldPolicy;
   };
+  ArtistLatestWork?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | ArtistLatestWorkKeySpecifier
+      | (() => undefined | ArtistLatestWorkKeySpecifier);
+    fields?: ArtistLatestWorkFieldPolicy;
+  };
   ArtistMarketStats?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
       | false
@@ -20174,6 +22214,13 @@ export type StrictTypedTypePolicies = {
       | ArtistRankedHolderEdgeKeySpecifier
       | (() => undefined | ArtistRankedHolderEdgeKeySpecifier);
     fields?: ArtistRankedHolderEdgeFieldPolicy;
+  };
+  ArtistsMarketSummary?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | ArtistsMarketSummaryKeySpecifier
+      | (() => undefined | ArtistsMarketSummaryKeySpecifier);
+    fields?: ArtistsMarketSummaryFieldPolicy;
   };
   AskCancelledNotification?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
@@ -20560,6 +22607,21 @@ export type StrictTypedTypePolicies = {
     keyFields?: false | DropEdgeKeySpecifier | (() => undefined | DropEdgeKeySpecifier);
     fields?: DropEdgeFieldPolicy;
   };
+  DropMint?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | DropMintKeySpecifier | (() => undefined | DropMintKeySpecifier);
+    fields?: DropMintFieldPolicy;
+  };
+  DropMintConnection?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | DropMintConnectionKeySpecifier
+      | (() => undefined | DropMintConnectionKeySpecifier);
+    fields?: DropMintConnectionFieldPolicy;
+  };
+  DropMintEdge?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | DropMintEdgeKeySpecifier | (() => undefined | DropMintEdgeKeySpecifier);
+    fields?: DropMintEdgeFieldPolicy;
+  };
   DropMintEligibility?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
       | false
@@ -20570,6 +22632,20 @@ export type StrictTypedTypePolicies = {
   DropMintParams?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | DropMintParamsKeySpecifier | (() => undefined | DropMintParamsKeySpecifier);
     fields?: DropMintParamsFieldPolicy;
+  };
+  DropMintWithLoanFill?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | DropMintWithLoanFillKeySpecifier
+      | (() => undefined | DropMintWithLoanFillKeySpecifier);
+    fields?: DropMintWithLoanFillFieldPolicy;
+  };
+  DropMintsUpdate?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | DropMintsUpdateKeySpecifier
+      | (() => undefined | DropMintsUpdateKeySpecifier);
+    fields?: DropMintsUpdateFieldPolicy;
   };
   DropStage?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | DropStageKeySpecifier | (() => undefined | DropStageKeySpecifier);
@@ -20659,6 +22735,52 @@ export type StrictTypedTypePolicies = {
       | ExtraSeaportDataKeySpecifier
       | (() => undefined | ExtraSeaportDataKeySpecifier);
     fields?: ExtraSeaportDataFieldPolicy;
+  };
+  FeeFreeTicket?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | FeeFreeTicketKeySpecifier | (() => undefined | FeeFreeTicketKeySpecifier);
+    fields?: FeeFreeTicketFieldPolicy;
+  };
+  FeeFreeTicketActivationStepStatus?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | FeeFreeTicketActivationStepStatusKeySpecifier
+      | (() => undefined | FeeFreeTicketActivationStepStatusKeySpecifier);
+    fields?: FeeFreeTicketActivationStepStatusFieldPolicy;
+  };
+  FeeFreeTicketEarnAction?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | FeeFreeTicketEarnActionKeySpecifier
+      | (() => undefined | FeeFreeTicketEarnActionKeySpecifier);
+    fields?: FeeFreeTicketEarnActionFieldPolicy;
+  };
+  FeeFreeTicketEarnedNotification?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | FeeFreeTicketEarnedNotificationKeySpecifier
+      | (() => undefined | FeeFreeTicketEarnedNotificationKeySpecifier);
+    fields?: FeeFreeTicketEarnedNotificationFieldPolicy;
+  };
+  FeeFreeTicketEligibility?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | FeeFreeTicketEligibilityKeySpecifier
+      | (() => undefined | FeeFreeTicketEligibilityKeySpecifier);
+    fields?: FeeFreeTicketEligibilityFieldPolicy;
+  };
+  FeeFreeTicketExpiringNotification?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | FeeFreeTicketExpiringNotificationKeySpecifier
+      | (() => undefined | FeeFreeTicketExpiringNotificationKeySpecifier);
+    fields?: FeeFreeTicketExpiringNotificationFieldPolicy;
+  };
+  FeeFreeTicketWallet?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | FeeFreeTicketWalletKeySpecifier
+      | (() => undefined | FeeFreeTicketWalletKeySpecifier);
+    fields?: FeeFreeTicketWalletFieldPolicy;
   };
   FloatStatHistory?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
@@ -20774,12 +22896,40 @@ export type StrictTypedTypePolicies = {
       | (() => undefined | GlobalSearchV2ResultNFTKeySpecifier);
     fields?: GlobalSearchV2ResultNFTFieldPolicy;
   };
+  GlobalSearchV2ResultTag?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | GlobalSearchV2ResultTagKeySpecifier
+      | (() => undefined | GlobalSearchV2ResultTagKeySpecifier);
+    fields?: GlobalSearchV2ResultTagFieldPolicy;
+  };
   GlobalSearchV2Results?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
       | false
       | GlobalSearchV2ResultsKeySpecifier
       | (() => undefined | GlobalSearchV2ResultsKeySpecifier);
     fields?: GlobalSearchV2ResultsFieldPolicy;
+  };
+  GondiListingsComparison?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | GondiListingsComparisonKeySpecifier
+      | (() => undefined | GondiListingsComparisonKeySpecifier);
+    fields?: GondiListingsComparisonFieldPolicy;
+  };
+  GondiListingsDeals?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | GondiListingsDealsKeySpecifier
+      | (() => undefined | GondiListingsDealsKeySpecifier);
+    fields?: GondiListingsDealsFieldPolicy;
+  };
+  GondiListingsLastDay?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | GondiListingsLastDayKeySpecifier
+      | (() => undefined | GondiListingsLastDayKeySpecifier);
+    fields?: GondiListingsLastDayFieldPolicy;
   };
   Holder?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | HolderKeySpecifier | (() => undefined | HolderKeySpecifier);
@@ -20849,12 +22999,47 @@ export type StrictTypedTypePolicies = {
       | (() => undefined | ItemLoanOptionEdgeKeySpecifier);
     fields?: ItemLoanOptionEdgeFieldPolicy;
   };
+  ItemReferralReward?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | ItemReferralRewardKeySpecifier
+      | (() => undefined | ItemReferralRewardKeySpecifier);
+    fields?: ItemReferralRewardFieldPolicy;
+  };
+  ItemReferralRewardConnection?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | ItemReferralRewardConnectionKeySpecifier
+      | (() => undefined | ItemReferralRewardConnectionKeySpecifier);
+    fields?: ItemReferralRewardConnectionFieldPolicy;
+  };
+  ItemReferralRewardEdge?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | ItemReferralRewardEdgeKeySpecifier
+      | (() => undefined | ItemReferralRewardEdgeKeySpecifier);
+    fields?: ItemReferralRewardEdgeFieldPolicy;
+  };
+  ItemReferralTotal?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | ItemReferralTotalKeySpecifier
+      | (() => undefined | ItemReferralTotalKeySpecifier);
+    fields?: ItemReferralTotalFieldPolicy;
+  };
   LendingMarketCurrencyAmount?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
       | false
       | LendingMarketCurrencyAmountKeySpecifier
       | (() => undefined | LendingMarketCurrencyAmountKeySpecifier);
     fields?: LendingMarketCurrencyAmountFieldPolicy;
+  };
+  LendingMarketDailyOrigination?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | LendingMarketDailyOriginationKeySpecifier
+      | (() => undefined | LendingMarketDailyOriginationKeySpecifier);
+    fields?: LendingMarketDailyOriginationFieldPolicy;
   };
   LendingMarketPeriodStatistics?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
@@ -20935,6 +23120,10 @@ export type StrictTypedTypePolicies = {
   ListingEnding?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | ListingEndingKeySpecifier | (() => undefined | ListingEndingKeySpecifier);
     fields?: ListingEndingFieldPolicy;
+  };
+  ListingTags?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | ListingTagsKeySpecifier | (() => undefined | ListingTagsKeySpecifier);
+    fields?: ListingTagsFieldPolicy;
   };
   LiveBid?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | LiveBidKeySpecifier | (() => undefined | LiveBidKeySpecifier);
@@ -21140,6 +23329,20 @@ export type StrictTypedTypePolicies = {
       | (() => undefined | LostSourceNotificationKeySpecifier);
     fields?: LostSourceNotificationFieldPolicy;
   };
+  MarketAnalytics?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | MarketAnalyticsKeySpecifier
+      | (() => undefined | MarketAnalyticsKeySpecifier);
+    fields?: MarketAnalyticsFieldPolicy;
+  };
+  MarketAnalyticsDay?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | MarketAnalyticsDayKeySpecifier
+      | (() => undefined | MarketAnalyticsDayKeySpecifier);
+    fields?: MarketAnalyticsDayFieldPolicy;
+  };
   MarketDepthLevel?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
       | false
@@ -21230,6 +23433,13 @@ export type StrictTypedTypePolicies = {
   NFTPriceSample?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | NFTPriceSampleKeySpecifier | (() => undefined | NFTPriceSampleKeySpecifier);
     fields?: NFTPriceSampleFieldPolicy;
+  };
+  NativeOrderUpdate?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | NativeOrderUpdateKeySpecifier
+      | (() => undefined | NativeOrderUpdateKeySpecifier);
+    fields?: NativeOrderUpdateFieldPolicy;
   };
   NeedsActionItem?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
@@ -21916,6 +24126,10 @@ export type StrictTypedTypePolicies = {
     keyFields?: false | SwapQuoteKeySpecifier | (() => undefined | SwapQuoteKeySpecifier);
     fields?: SwapQuoteFieldPolicy;
   };
+  Tag?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | TagKeySpecifier | (() => undefined | TagKeySpecifier);
+    fields?: TagFieldPolicy;
+  };
   TelegramConnection?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
       | false
@@ -21935,6 +24149,10 @@ export type StrictTypedTypePolicies = {
     keyFields?: false | TopLendersKeySpecifier | (() => undefined | TopLendersKeySpecifier);
     fields?: TopLendersFieldPolicy;
   };
+  TopTrade?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | TopTradeKeySpecifier | (() => undefined | TopTradeKeySpecifier);
+    fields?: TopTradeFieldPolicy;
+  };
   TopUpRequest?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | TopUpRequestKeySpecifier | (() => undefined | TopUpRequestKeySpecifier);
     fields?: TopUpRequestFieldPolicy;
@@ -21952,6 +24170,57 @@ export type StrictTypedTypePolicies = {
       | TradeAwaitingAnswerKeySpecifier
       | (() => undefined | TradeAwaitingAnswerKeySpecifier);
     fields?: TradeAwaitingAnswerFieldPolicy;
+  };
+  TradeInMatch?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | TradeInMatchKeySpecifier | (() => undefined | TradeInMatchKeySpecifier);
+    fields?: TradeInMatchFieldPolicy;
+  };
+  TradeInMatchConnection?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | TradeInMatchConnectionKeySpecifier
+      | (() => undefined | TradeInMatchConnectionKeySpecifier);
+    fields?: TradeInMatchConnectionFieldPolicy;
+  };
+  TradeInMatchEdge?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | TradeInMatchEdgeKeySpecifier
+      | (() => undefined | TradeInMatchEdgeKeySpecifier);
+    fields?: TradeInMatchEdgeFieldPolicy;
+  };
+  TradeInReach?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | TradeInReachKeySpecifier | (() => undefined | TradeInReachKeySpecifier);
+    fields?: TradeInReachFieldPolicy;
+  };
+  TradeInRequest?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | TradeInRequestKeySpecifier | (() => undefined | TradeInRequestKeySpecifier);
+    fields?: TradeInRequestFieldPolicy;
+  };
+  TradeInRequestConnection?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | TradeInRequestConnectionKeySpecifier
+      | (() => undefined | TradeInRequestConnectionKeySpecifier);
+    fields?: TradeInRequestConnectionFieldPolicy;
+  };
+  TradeInRequestEdge?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | TradeInRequestEdgeKeySpecifier
+      | (() => undefined | TradeInRequestEdgeKeySpecifier);
+    fields?: TradeInRequestEdgeFieldPolicy;
+  };
+  TradeInRequestNotification?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | TradeInRequestNotificationKeySpecifier
+      | (() => undefined | TradeInRequestNotificationKeySpecifier);
+    fields?: TradeInRequestNotificationFieldPolicy;
+  };
+  TradeInTrait?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | TradeInTraitKeySpecifier | (() => undefined | TradeInTraitKeySpecifier);
+    fields?: TradeInTraitFieldPolicy;
   };
   Trait?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | TraitKeySpecifier | (() => undefined | TraitKeySpecifier);
@@ -22180,6 +24449,20 @@ export type StrictTypedTypePolicies = {
       | WalletLinkRequestKeySpecifier
       | (() => undefined | WalletLinkRequestKeySpecifier);
     fields?: WalletLinkRequestFieldPolicy;
+  };
+  WalletLoanOffersOffered?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | WalletLoanOffersOfferedKeySpecifier
+      | (() => undefined | WalletLoanOffersOfferedKeySpecifier);
+    fields?: WalletLoanOffersOfferedFieldPolicy;
+  };
+  WalletLoanOffersSummary?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | WalletLoanOffersSummaryKeySpecifier
+      | (() => undefined | WalletLoanOffersSummaryKeySpecifier);
+    fields?: WalletLoanOffersSummaryFieldPolicy;
   };
   WalletTradingSummary?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?:
@@ -23331,8 +25614,18 @@ export const GetCancelOrdersCalldataDocument = gql`
   }
 `;
 export const GetSaleCalldataDocument = gql`
-  query getSaleCalldata($orderId: Int64!, $nftId: Int!, $taker: Address!) {
-    saleCalldata: getOrderSaleCalldata(orderIdInt64: $orderId, nftId: $nftId, taker: $taker)
+  query getSaleCalldata(
+    $orderId: Int64!
+    $nftId: Int!
+    $taker: Address!
+    $useFeeFreeTicket: Boolean = false
+  ) {
+    saleCalldata: getOrderSaleCalldata(
+      orderIdInt64: $orderId
+      nftId: $nftId
+      taker: $taker
+      useFeeFreeTicket: $useFeeFreeTicket
+    )
   }
 `;
 export const ListBidsWithLoanDocument = gql`
@@ -23370,6 +25663,7 @@ export const ListOrdersDocument = gql`
   query listOrders(
     $side: OrderSide
     $collectionIds: [Int!]
+    $slugs: [String!]
     $traitIds: [Int!]
     $nfts: [OrderForNft!]
     $maker: [Address!]
@@ -23385,6 +25679,7 @@ export const ListOrdersDocument = gql`
     result: listOrdersV2(
       side: $side
       collectionIds: $collectionIds
+      slugs: $slugs
       traitIds: $traitIds
       nfts: $nfts
       maker: $maker
@@ -23460,6 +25755,7 @@ export const ActivityListingsDocument = gql`
   subscription activityListings(
     $marketplaces: [MarketPlaceType!]
     $collections: [Int!]
+    $slugs: [String!]
     $blockchains: [BlockchainEnum!]
     $artists: [Int!]
   ) {
@@ -23467,6 +25763,7 @@ export const ActivityListingsDocument = gql`
       eventTypes: [SALE_LISTING]
       marketplaces: $marketplaces
       collections: $collections
+      slugs: $slugs
       blockchains: $blockchains
       artists: $artists
     ) {
@@ -23475,6 +25772,7 @@ export const ActivityListingsDocument = gql`
         ... on Order {
           id
           createdDate
+          expiration
           price
           currency {
             address
@@ -23499,10 +25797,49 @@ export const ActivityListingsDocument = gql`
   }
   ${StreamNftInfoFragmentDoc}
 `;
+export const ActivityOffersDocument = gql`
+  subscription activityOffers($collections: [Int!], $slugs: [String!]) {
+    activityUpdates(
+      eventTypes: [BUY_OFFER, COLLECTION_BUY_OFFER]
+      marketplaces: [NATIVE]
+      collections: $collections
+      slugs: $slugs
+    ) {
+      event {
+        __typename
+        ... on Order {
+          id
+          maker
+          price
+          currencyAddress
+          expiration
+          maxExecutions
+        }
+        ... on SingleNFTOrder {
+          nftId
+        }
+        ... on CollectionOrder {
+          collectionId
+        }
+        ... on TraitOrder {
+          collectionId
+          traitId
+        }
+        ... on MultipleTraitOrder {
+          collectionId
+          traits {
+            id
+          }
+        }
+      }
+    }
+  }
+`;
 export const ActivitySalesDocument = gql`
   subscription activitySales(
     $marketplaces: [MarketPlaceType!]
     $collections: [Int!]
+    $slugs: [String!]
     $blockchains: [BlockchainEnum!]
     $artists: [Int!]
   ) {
@@ -23510,6 +25847,7 @@ export const ActivitySalesDocument = gql`
       eventTypes: [SALE]
       marketplaces: $marketplaces
       collections: $collections
+      slugs: $slugs
       blockchains: $blockchains
       artists: $artists
     ) {
@@ -23533,6 +25871,39 @@ export const ActivitySalesDocument = gql`
     }
   }
   ${StreamNftInfoFragmentDoc}
+`;
+export const NativeOrderUpdatesDocument = gql`
+  subscription nativeOrderUpdates(
+    $collections: [Int!]
+    $slugs: [String!]
+    $change: NativeOrderChange!
+  ) {
+    nativeOrderUpdates(collections: $collections, slugs: $slugs, change: $change) {
+      orderId
+      originalId
+      orderType
+      isAsk
+      change
+      collectionId
+      slug
+      blockchain
+      contractAddress
+      tokenId
+      price
+      endPrice
+      netAmount
+      fees
+      currencyAddress
+      maker
+      startTime
+      expiration
+      executions
+      maxExecutions
+      marketPlaceAddress
+      signature
+      evmOrder(integerStrings: true)
+    }
+  }
 `;
 export type Requester<C = {}, E = unknown> = <R, V>(
   doc: DocumentNode,
@@ -24045,6 +26416,16 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
         options,
       ) as AsyncIterable<ActivityListingsSubscription>;
     },
+    activityOffers(
+      variables?: ActivityOffersSubscriptionVariables,
+      options?: C,
+    ): AsyncIterable<ActivityOffersSubscription> {
+      return requester<ActivityOffersSubscription, ActivityOffersSubscriptionVariables>(
+        ActivityOffersDocument,
+        variables,
+        options,
+      ) as AsyncIterable<ActivityOffersSubscription>;
+    },
     activitySales(
       variables?: ActivitySalesSubscriptionVariables,
       options?: C,
@@ -24054,6 +26435,16 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
         variables,
         options,
       ) as AsyncIterable<ActivitySalesSubscription>;
+    },
+    nativeOrderUpdates(
+      variables: NativeOrderUpdatesSubscriptionVariables,
+      options?: C,
+    ): AsyncIterable<NativeOrderUpdatesSubscription> {
+      return requester<NativeOrderUpdatesSubscription, NativeOrderUpdatesSubscriptionVariables>(
+        NativeOrderUpdatesDocument,
+        variables,
+        options,
+      ) as AsyncIterable<NativeOrderUpdatesSubscription>;
     },
   };
 }

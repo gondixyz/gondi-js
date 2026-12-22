@@ -44,6 +44,16 @@ enum AddressType {
   EOA
 }
 
+"""
+How many days of the market `marketAnalytics` returns, ending yesterday.
+"""
+enum AnalyticsPeriod {
+  DAYS_7
+  DAYS_30
+  DAYS_90
+  YEAR_1
+}
+
 type ApprovalExposure {
   contractAddress: Address!
 
@@ -100,7 +110,17 @@ type Artist implements Node {
   artworksCount: Int!
   bio: String
   collectionsCount: Int!
+
+  """
+  Traded volume in ETH over each of the last seven 24-hour windows, oldest first.
+  """
+  dailyVolume7d: [Float!]!
   ethMintAddresses: [String!]!
+
+  """
+  The cheapest current floor among the artist's collections, in ETH; null when none of them has an ask.
+  """
+  floorPrice: Float
 
   """
   Number of wallets following this artist.
@@ -114,6 +134,16 @@ type Artist implements Node {
   """
   isFollowed: Boolean!
   lastMint: NFT
+
+  """
+  The artist's latest released work, whichever its kind: the catalog entry with the newest first mint date. Null when none of the artist's works has a known mint date, or while the `artist_latest_work` flag is off.
+  """
+  latestWork: ArtistLatestWork
+
+  """
+  The summed floor times NFT count of the artist's collections, in ETH, as the collections table computes market cap; shared contracts are left out. Null when none of them has a floor.
+  """
+  marketCap: Float
   marketStats: ArtistMarketStats!
   name: String!
 
@@ -126,9 +156,29 @@ type Artist implements Node {
   NFTs of the artist with an ask visible to the requesting wallet.
   """
   numberOfPricedNfts(marketplaces: [MarketPlaceType!] = null): Int!
+
+  """
+  Sales of the artist's NFTs over the period, through its collections and the NFTs linked to it. Null for ALL, which would read every sale the artist ever had.
+  """
+  sales(period: ArtistStatsPeriod!): Int
   sales1d: Int!
   slug: String!
   socials: [String!]!
+
+  """
+  Up to 3 of the collections collectionsCount counts, best first: the artist's own collections before those that only hold some of its NFTs, each by the collection's latest total volume in ETH.
+  """
+  topCollections: [Collection!]!
+
+  """
+  Up to three of the artist's eligible collectors (the population uniqueCollectors counts), most units of the artist's works held first. Stored with uniqueCollectors by the same scheduled job, so it lags holdings by hours, and is empty for an artist the job has not reached yet.
+  """
+  topCollectors: [MarketOverviewWallet!]!
+
+  """
+  Up to 3 of the artist's works with the highest single sale, highest first, each valued in ETH at its sale currency's current rate. Empty when none of the artist's works has a priced sale, or while the `artist_top_works` flag is off.
+  """
+  topWorks: [NFT!]!
   totalVolume: Float!
 
   """
@@ -140,7 +190,17 @@ type Artist implements Node {
   Whether the authenticated wallet may act for this artist, set by GONDI staff. Wallets linked to it are not counted. False when anonymous.
   """
   viewerCanManage: Boolean!
+
+  """
+  Traded volume of the artist's NFTs over the period, in ETH.
+  """
+  volume(period: ArtistStatsPeriod!): Float!
   volume1d: Float!
+
+  """
+  Change of the period's volume against the window of the same length before it, in percent. Null for ALL, which has no window before it, and when that window had no volume.
+  """
+  volumeChange(period: ArtistStatsPeriod!): Float
   websites: [String!]!
 }
 
@@ -149,7 +209,7 @@ One artist work, an edition's copies when grouping editions, or the remaining wo
 """
 type ArtistCatalogEntry {
   """
-  Earliest indexed mint among the entry's works, the value the FIRST_MINT_DATE sort orders by; null when no mint was indexed.
+  Earliest indexed mint among the entry's works, or, for a collection entry, when the collection's art was first minted on its original chain if that is earlier; the value the FIRST_MINT_DATE sort orders by. Null when neither is known.
   """
   firstMintDate: DateTime
   id: ID!
@@ -166,6 +226,11 @@ type ArtistCatalogEntry {
   lastSale: Sale
 
   """
+  How many eligible owners topOwners ranks, its faces included; 0 for a collection entry.
+  """
+  ownersCount: Int!
+
+  """
   Up to twelve of the NFTs a collection entry groups, or four of an edition entry's copies, lowest id first; empty for a work of its own.
   """
   previewNfts: [NFT!]!
@@ -176,6 +241,11 @@ type ArtistCatalogEntry {
   The highest sampled bid among the NFTs the entry stands for, gross of fees, in its own currency: the value the TOP_OFFER sort orders by.
   """
   topOffer: CurrencyAmount
+
+  """
+  Up to 3 owners of a work of its own or of an edition's copies, most copies held first, ties on the lower address. Holdings follow Collection.artistTopCollectors (ERC1155 balances, the borrower of an NFT in an active loan), but owners are ranked by copies held, a wallet's ERC1155 balance or one per ERC721, where artistTopCollectors ranks by NFTs held. Only eligible collectors show: no burn or mint wallet of the artist, custodial platform or plain contract. Empty for a collection entry, whose Collection.artistTopCollectors answers.
+  """
+  topOwners: [MarketOverviewWallet!]!
   volume1d: Float!
 }
 
@@ -222,6 +292,23 @@ type ArtistConnection {
   edges: [ArtistEdge!]!
   pageInfo: PageInfo!
   totalCount: Int!
+}
+
+"""
+An artist you follow has a drop. ANNOUNCED: it was announced and its page is open. MINTING_OPEN: its first stage started. Sent once per drop and kind to an account.
+"""
+type ArtistDropNotification implements Node & Notification {
+  announcementKind: DropAnnouncementKind!
+  createdOn: DateTime!
+
+  """
+  The drop, or null once it is no longer public: withdrawn drops go back to being seen by their artist's managers only.
+  """
+  drop: Drop
+  id: String!
+  notificationType: String!
+  readOn: DateTime
+  user: User!
 }
 
 type ArtistEdge {
@@ -488,6 +575,23 @@ type ArtistHoldingEdge {
 }
 
 """
+An artist's latest released work, grouped as the artist catalog groups works with groupEditions: a collection, an edition's copies, or a work of its own.
+"""
+type ArtistLatestWork {
+  item: ArtistCatalogItem!
+
+  """
+  SERIES for a collection of series, COLLECTION for any other collection, EDITION for an edition's copies or an edition token of its own, and ONE_OF_ONE for a 1/1.
+  """
+  kind: ArtistWorkKind!
+
+  """
+  The work's catalog first mint date: its earliest indexed mint, or a collection's original mint date when that is earlier.
+  """
+  releasedAt: DateTime!
+}
+
+"""
 An artist's sales over trailing windows and the debt of the active loans on their NFTs: principal plus the interest accrued up to now. Sales volume converts each sale to USD at the time of the sale; outstanding debt converts at current rates.
 """
 type ArtistMarketStats {
@@ -585,16 +689,50 @@ type ArtistRankedHolderEdge {
 enum ArtistSortField {
   ARTWORKS_COUNT
   COLLECTIONS_COUNT
+
+  """
+  By Artist.floorPrice; artists without a floor sort last.
+  """
+  FLOOR_PRICE
+
+  """
+  By Artist.marketCap; artists without one sort last.
+  """
+  MARKET_CAP
   NAME
   OWNERS_TOTAL_VALUE
+
+  """
+  With `withAsks`, by the summed top offers, in ETH, on the artist's NFTs listed on its marketplaces, then by how many are listed. Without `withAsks` every artist ties.
+  """
+  PRICED_NFTS_TOTAL_VALUE
   SALES_1D
+  SALES_7D
+  SALES_30D
   TOTAL_VOLUME
 
   """
-  By every wallet holding the artist's artworks, before the Collectors tab's exclusions (mint and burn wallets, custodial platforms, contracts that are not wallets, unclassified addresses). Artist.uniqueCollectors counts eligible collectors only, so the order can differ from it.
+  By Artist.uniqueCollectors, as the scheduled count stores it; artists not counted yet sort last.
   """
   UNIQUE_COLLECTORS
   VOLUME_1D
+  VOLUME_7D
+  VOLUME_30D
+
+  """
+  By Artist.volumeChange(ONE_DAY); artists without one sort last.
+  """
+  VOLUME_CHANGE_1D
+
+  """
+  By Artist.volumeChange(SEVEN_DAYS); artists without one sort last.
+  """
+  VOLUME_CHANGE_7D
+
+  """
+  By Artist.volumeChange(THIRTY_DAYS); artists without one sort last.
+  """
+  VOLUME_CHANGE_30D
 }
 
 input ArtistSortInput {
@@ -603,9 +741,59 @@ input ArtistSortInput {
   owners: [Address!] = null
 }
 
+"""
+The periods the artists ranking counts sales and volume over.
+"""
+enum ArtistStatsPeriod {
+  ALL
+  ONE_DAY
+  SEVEN_DAYS
+  THIRTY_DAYS
+}
+
 enum ArtistType {
   ARTIST
   CREATOR
+}
+
+"""
+What kind of work an artist released.
+"""
+enum ArtistWorkKind {
+  COLLECTION
+  EDITION
+  ONE_OF_ONE
+  SERIES
+}
+
+"""
+The artists market over one period: every sale of any artist's NFTs, through its collections and the NFTs linked to it, counted once even when two artists share it.
+"""
+type ArtistsMarketSummary {
+  """
+  The artist with the most of those sales, for ALL, where `listArtists` has no sales sort to find it; null for a window, whose sales sort ranks it, and when the period had no sale.
+  """
+  mostSoldArtist: Artist
+
+  """
+  How many sales `mostSoldArtist` had over the period; null outside ALL.
+  """
+  mostSoldSales: Int
+
+  """
+  How many sales the period had.
+  """
+  sales: Int!
+
+  """
+  The priciest of those sales, in ETH at its currency's current rate; null when the period had none.
+  """
+  topSale: Sale
+
+  """
+  Their summed price, each in ETH at its currency's current rate.
+  """
+  volume: Float!
 }
 
 type AskCancelledNotification implements Node & Notification {
@@ -1257,7 +1445,7 @@ input BulkNFTOrdersInput {
   counter: BigInt = null
 
   """
-  Also lists each ask on OpenSea at the same price, or at its `openSeaPrice`, signed with the same signature; public asks on Ethereum only. With a single public WETH bid on one ERC-721 item on Ethereum instead, also bids on OpenSea, at `openSeaPrice` on OpenSea's 0.01 WETH steps; that bid's cancel is signed on a further call (`openSeaCancelSignature`), and GONDI sends it once the NFT reaches the bidder or the GONDI bid is cancelled.
+  Also lists each ask on OpenSea at the same price, or at its `openSeaPrice`, signed with the same signature; public asks on Ethereum only. With public WETH bids on ERC-721 items on Ethereum instead, also bids on OpenSea for each, at its `openSeaPrice` on OpenSea's 0.01 WETH steps; each bid's cancel is signed on a further call (`openSeaCancelSignature` for one bid, `openSeaCancelSignatures` for several), and GONDI sends it once the NFT reaches the bidder or the GONDI bid is cancelled.
   """
   listOnOpenSea: Boolean! = false
 
@@ -1270,6 +1458,11 @@ input BulkNFTOrdersInput {
   The maker's signature of the cancel of the OpenSea bid that twins the batch's item bid, asked for by the SignatureRequest with key `openSeaCancelSignature` that follows the bulk signature. Needs listOnOpenSea.
   """
   openSeaCancelSignature: Signature = null
+
+  """
+  With several item bids, the maker's signatures of the cancels of the OpenSea bids that twin them, in the order of the bids. Each SignatureRequest with key `openSeaCancelSignatures` that follows the bulk signature asks for the next one: append its signature and call again. Needs listOnOpenSea.
+  """
+  openSeaCancelSignatures: [Signature!] = null
   orders: [SingleNFTOrderInput!]!
   signature: Signature = null
 }
@@ -1378,9 +1571,20 @@ type Collection implements Node {
   artistArtworksCount(artistId: Int!): Int!
   artistFloorPrice(artistId: Int!): CurrencyAmount
   artistNumberOfSales1d(artistId: Int!): Int!
+
+  """
+  Up to three holders of the artist's NFTs in the collection, the same NFTs artistUniqueCollectorsCount counts owners of, most NFTs held first. Holdings follow the artist's Collectors tab (ERC1155 balances, the borrower of an NFT in an active loan), and only eligible collectors show: no burn or mint wallet of the artist, custodial platform or plain contract.
+  """
+  artistTopCollectors(artistId: Int!): [MarketOverviewWallet!]!
+
+  """
+  Up to 5 of the artist's works in the collection with the highest single sale, highest first, valued as Artist.topWorks values them. The works are the NFTs artistTopCollectors ranks holders of. Empty when none of them has a priced sale.
+  """
+  artistTopWorks(artistId: Int!): [NFT!]!
   artistTotalVolume1d(artistId: Int!): Float!
   artistUniqueCollectorsCount(artistId: Int!): Int!
   artists: [Artist!]!
+  authorizerZone: Address
   bannerImage: Asset
 
   """
@@ -1413,6 +1617,11 @@ type Collection implements Node {
   Number of users following this collection.
   """
   followersCount: Int!
+
+  """
+  The collection's genre, from the category OpenSea files it under; Art Blocks and Braindrops releases are generative art. Null when OpenSea gives it no category with a genre. Items on a contract that mints many artists' works carry their own genre.
+  """
+  genre: Genre
   hasTransferValidator: Boolean!
   holderStatistics: CollectionHolderStatistics
   id: String!
@@ -1439,6 +1648,11 @@ type Collection implements Node {
   ): [PlatformFee!]!
 
   """
+  The platforms that published the collection, as the search words that find it: artblocks, ab500 (the Art Blocks 500), braindrops and fellowship. Empty for any other collection.
+  """
+  platformTags: [String!]!
+
+  """
   Up to 10 preview NFTs for the collection, optionally filtered by artist. When an artist_id is provided, only NFTs associated with that artist are returned; otherwise any NFTs from the collection, ordered by token_id.
   """
   previewNfts(artistId: Int = null): [NFT!]!
@@ -1448,6 +1662,16 @@ type Collection implements Node {
   slug: String!
   statistics: CollectionStatistics!
   supply: BigInt
+
+  """
+  The curated tags on the whole collection, which each of its items carries too.
+  """
+  tags: [Tag!]!
+
+  """
+  The collection's five items the valuation model values highest, highest first, as of its collection's last valuation refresh. Items it has not priced are left out, so it can hold fewer or none.
+  """
+  topNfts: [NFT!]!
   traitOffersEnabled: Boolean!
   twitterUsername: String
   uniqueCollectors: Int!
@@ -1817,6 +2041,11 @@ enum CollectionSortField {
   The listings SALE_LISTING_COUNT counts, as a share of the collection's supply (Collection.nftsCount); collections without a sampled supply go last.
   """
   SALE_LISTING_SHARE
+
+  """
+  By the summed top offers, in ETH, on the NFTs anyone can buy on the sort's marketplaces (the listings SALE_LISTING_COUNT counts), then by that count.
+  """
+  SALE_LISTING_VALUE
   SUPPLY
   TOTAL_LOAN_VOLUME
   TOTAL_OUTSTANDING_PRINCIPAL
@@ -1962,7 +2191,7 @@ type CollectionsSnapshot {
   marketCapChange: Float
 
   """
-  The market cap at the end of each UTC day, oldest first, over the period or the last 7 days, whichever is longer.
+  The market cap at the end of each step over the period, oldest first: each UTC hour of the last 24 for ONE_DAY, each UTC day otherwise.
   """
   marketCapHistory: [FloatStatHistory!]!
 
@@ -1982,7 +2211,7 @@ type CollectionsSnapshot {
   topLoser: CollectionFloorChange
 
   """
-  Each UTC day's traded volume, oldest first, over the same days as the market cap history.
+  Each step's traded volume, oldest first, over the same steps as the market cap history.
   """
   volumeHistory: [FloatStatHistory!]!
 
@@ -2101,6 +2330,11 @@ type Deal implements Event & Node {
   makerNfts: [NFT!]!
   makerNftsAmounts: [BigInt!]!
   makerProfilePictureUrl: String
+
+  """
+  The marketplace the trade is on: always `MarketPlace.Native`, Gondi's own, in the format of `Sale.marketPlace`. A deal's Seaport order is only ever published and matched through Gondi, which keeps its order hash, so its fill indexes as a Gondi trade.
+  """
+  marketPlace: String!
   marketPlaceAddress: Address!
   nonce: BigInt!
   signature: Signature
@@ -2323,11 +2557,31 @@ type Drop implements Node {
   description: String!
 
   """
+  The one address the drop's collection may allow as fee recipient, and the one each mint names: where GONDI's share goes.
+  """
+  feeRecipient: Address!
+
+  """
   The wide image at the top of the drop's page; empty until its artist uploads one.
   """
   heroUrl: String
   id: String!
+
+  """
+  The contracts the drop's collection allows as payers for its mint to be offered with a loan: one per loan contract offers are made on. Empty where GONDI has none.
+  """
+  loanPayers: [Address!]!
   maxSupply: Int!
+
+  """
+  Whether the collection allows one of `loanPayers`: its artist's choice to offer the mint with a loan, off until they make it.
+  """
+  mintWithLoanEnabled: Boolean!
+
+  """
+  How many of the drop's tokens were minted so far.
+  """
+  mintedSupply: Int!
   name: String!
 
   """
@@ -2344,6 +2598,11 @@ type Drop implements Node {
   The artist's commitment to the final artwork and its order.
   """
   provenanceHash: Hash
+
+  """
+  When the artist marked the draft ready for GONDI's review; empty until then, and again once GONDI reopens an approved drop.
+  """
+  reviewRequestedAt: DateTime
   royaltyBps: Int!
   royaltyReceiver: Address
   slug: String!
@@ -2358,6 +2617,16 @@ type Drop implements Node {
   """
   status: DropStatus!
   symbol: String!
+
+  """
+  Since when the collection's settings no longer match the approved terms, which takes the drop's mint off GONDI; empty otherwise.
+  """
+  termsMismatchAt: DateTime
+
+  """
+  How the collection's settings differ from the approved terms; empty when the drop can be minted on GONDI. A collection not set up yet has each problem its terms call for.
+  """
+  termsProblems: [DropTermsProblem!]!
   updatedAt: DateTime!
 
   """
@@ -2397,6 +2666,11 @@ input DropAllowlistStageInput {
   """
   stageId: Int = null
   startTime: DateTime!
+}
+
+enum DropAnnouncementKind {
+  ANNOUNCED
+  MINTING_OPEN
 }
 
 type DropConnection {
@@ -2466,6 +2740,51 @@ enum DropMediaKind {
 }
 
 """
+One mint of a drop: `quantity` tokens minted to `minter` in one transaction.
+"""
+type DropMint implements Node {
+  id: String!
+
+  """
+  The wallet the tokens went to.
+  """
+  minter: Address!
+
+  """
+  The wallet that paid; the minter unless someone paid for it.
+  """
+  payer: Address!
+  quantity: Int!
+
+  """
+  The stage it was minted in: 0 for the public stage.
+  """
+  stageIndex: Int!
+
+  """
+  When its block was mined.
+  """
+  timestamp: DateTime!
+  txHash: Hash!
+
+  """
+  What each token was paid, in wei.
+  """
+  unitPrice: BigInt!
+}
+
+type DropMintConnection {
+  edges: [DropMintEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type DropMintEdge {
+  cursor: String!
+  node: DropMint!
+}
+
+"""
 One stage of a drop a wallet may mint in.
 """
 type DropMintEligibility {
@@ -2483,6 +2802,11 @@ type DropMintEligibility {
   The Merkle proof of the wallet's allowlist leaf; empty for the public stage.
   """
   proof: [Hash!]!
+
+  """
+  How many more tokens the wallet can mint in this stage now, by its own limit, the drop's supply and the stage's supply. It does not say whether the stage is open.
+  """
+  remainingQuantity: Int!
   stage: DropStage!
 }
 
@@ -2498,6 +2822,84 @@ type DropMintParams {
   mintPrice: BigInt!
   restrictFeeRecipients: Boolean!
   startTime: BigInt!
+}
+
+"""
+The transaction that mints one token of a drop with a loan on it: the purchase bundler's `buy([emitCalldata])`, sent with `value`. The wallet must first have approved `loanContractAddress` for the drop's collection, which takes the token as collateral.
+"""
+type DropMintWithLoanFill {
+  emitCalldata: Hex!
+  loanContractAddress: Address!
+  purchaseBundlerAddress: Address!
+
+  """
+  The token the loan is on. The transaction reverts when another mint took it first.
+  """
+  tokenId: BigInt!
+
+  """
+  The down payment, in wei: the price less what the loan lends.
+  """
+  value: BigInt!
+}
+
+union DropMintWithLoanFillSignatureRequest = DropMintWithLoanFill | SignatureRequest
+
+"""
+One token of a drop minted with a loan on it. Send it twice: first without `emitSignature`, then again unchanged with the signature of the typed data the first call returned and with `tokenId` set to the `tokenId` of that typed data's message.
+"""
+input DropMintWithLoanInput {
+  """
+  What to borrow from each offer, in wei, in the same order.
+  """
+  amounts: [BigInt!]!
+  dropId: Int!
+
+  """
+  When the signed loan execution expires, in unix seconds: only minutes ahead, since the signature can be used until then.
+  """
+  emitExpirationTime: BigInt!
+  emitSignature: Signature = null
+
+  """
+  In seconds.
+  """
+  loanDuration: BigInt!
+
+  """
+  The collection loan offers to borrow from, in the order the loan draws them. They lend WETH on one loan contract.
+  """
+  offerIds: [String!]!
+
+  """
+  The `DropStage.id` to mint in, one `getDropMintEligibility` returned for the wallet.
+  """
+  stageId: Int!
+
+  """
+  The token the mint will create. Empty in the first call, which reads it from the collection and returns it in the typed data.
+  """
+  tokenId: BigInt = null
+}
+
+"""
+What changed in a drop's mints since the last update of its stream.
+"""
+type DropMintsUpdate {
+  """
+  The drop as it stands after them, for its minted supply and status.
+  """
+  drop: Drop!
+
+  """
+  The mints indexed since the last update, oldest first.
+  """
+  mints: [DropMint!]!
+
+  """
+  The mints a chain reorganisation took back since the last update, to drop from the feed.
+  """
+  removedMintIds: [String!]!
 }
 
 """
@@ -2554,13 +2956,29 @@ type DropStage implements Node {
 }
 
 """
-Where a drop stands. DRAFT: not approved yet, seen by its artist's managers only. UPCOMING: approved, with no stage open now. LIVE: a stage is open. ENDED: every stage is over.
+Where a drop stands. DRAFT: not approved yet, seen by its artist's managers only. SETTING_UP: approved, but its collection is not deployed or never was set to the approved terms; still seen by its managers only. UNAVAILABLE: its collection's settings stopped matching the approved terms, so it cannot be minted on GONDI. SOLD_OUT: every token is minted. UPCOMING: mintable, with no stage open now. LIVE: a stage is open. ENDED: every stage is over.
 """
 enum DropStatus {
   DRAFT
   ENDED
   LIVE
+  SETTING_UP
+  SOLD_OUT
+  UNAVAILABLE
   UPCOMING
+}
+
+"""
+One way a collection's SeaDrop settings differ from its drop's approved terms. PUBLIC_STAGE: the public stage's price, dates or per-wallet limit. FEE: the public stage's fee is under the agreed one, or fee recipients are not restricted. FEE_RECIPIENTS: the allowed fee recipients are not GONDI's alone. ALLOWLIST_ROOT: the allowlist root is not the one the approval sealed. PAYOUT_ADDRESS: no payout address is set. OTHER_MINT_PATHS: the collection has a token-gated stage or a signed-mint signer, which nobody approved. MAX_SUPPLY: the collection's maximum supply is not the drop's.
+"""
+enum DropTermsProblem {
+  ALLOWLIST_ROOT
+  FEE
+  FEE_RECIPIENTS
+  MAX_SUPPLY
+  OTHER_MINT_PATHS
+  PAYOUT_ADDRESS
+  PUBLIC_STAGE
 }
 
 """
@@ -2812,6 +3230,230 @@ type ExtraSeaportData {
   extraData: Hex!
 }
 
+"""
+A fee-free ticket a wallet earned.
+"""
+type FeeFreeTicket {
+  """
+  When the ticket stops being usable: 30 days after it was granted.
+  """
+  expiresAt: DateTime!
+  grantedAt: DateTime!
+  id: Int64!
+
+  """
+  The GONDI fee it waived, in base units of `savedCurrency`; null while unused.
+  """
+  savedAmount: BigInt
+  savedBlockchain: BlockchainEnum
+  savedCurrency: Address
+  source: FeeFreeTicketSource!
+
+  """
+  When the sale it was spent on was indexed; null while unused.
+  """
+  usedAt: DateTime
+
+  """
+  The NFT bought or sold with it; null while unused.
+  """
+  usedOnNft: NFT
+
+  """
+  The NFT bought or sold with it; null while unused.
+  """
+  usedOnNftId: Int
+}
+
+"""
+An activation step; finishing all three earns one ticket.
+"""
+enum FeeFreeTicketActivationStep {
+  EMAIL
+  FOLLOWS
+  IMPORT
+  NAME
+  PROFILE_IMAGE
+}
+
+"""
+Whether the wallet finished one activation step.
+"""
+type FeeFreeTicketActivationStepStatus {
+  done: Boolean!
+  step: FeeFreeTicketActivationStep!
+}
+
+"""
+One way to earn a fee-free ticket. `done` is true once it gives the account no more: it earned `tickets` from it, or referrals, Liquidity Program rewards and first loans earned two together.
+"""
+type FeeFreeTicketEarnAction {
+  done: Boolean!
+
+  """
+  How many tickets the account earned from it.
+  """
+  earned: Int!
+  source: FeeFreeTicketSource!
+
+  """
+  ACTIVATION's steps in order; empty for the other sources.
+  """
+  steps: [FeeFreeTicketActivationStepStatus!]!
+
+  """
+  The most tickets it gives an account.
+  """
+  tickets: Int!
+}
+
+"""
+You earned a fee-free ticket. Sent once per ticket, to the bell alone.
+"""
+type FeeFreeTicketEarnedNotification implements Node & Notification {
+  """
+  Most tickets an account earns in all.
+  """
+  capacity: Int!
+  createdOn: DateTime!
+
+  """
+  When the ticket stops being usable.
+  """
+  expiresAt: DateTime!
+  id: String!
+
+  """
+  How many live tickets the wallet held with this one.
+  """
+  liveCount: Int!
+  notificationType: String!
+  readOn: DateTime
+
+  """
+  What earned the ticket.
+  """
+  source: FeeFreeTicketSource!
+  user: User!
+}
+
+"""
+Whether a fee-free ticket of the authenticated wallet waives the GONDI fee when it takes an order: buying a listing or selling into a bid. Amounts are in base units of `currency`.
+"""
+type FeeFreeTicketEligibility {
+  blockchain: BlockchainEnum!
+  currency: Address!
+
+  """
+  The GONDI fee the ticket waives; 0 when it does not apply.
+  """
+  discount: BigInt!
+  eligible: Boolean!
+
+  """
+  The listing's or the bid's price.
+  """
+  price: BigInt!
+
+  """
+  What the buyer pays with the ticket: price minus discount on a BUY. On a SELL the bidder pays the price either way, and the seller receives all of it instead of price minus discount.
+  """
+  priceWithTicket: BigInt!
+
+  """
+  Null when the ticket applies.
+  """
+  reason: FeeFreeTicketIneligibleReason
+  side: FeeFreeTicketSide!
+}
+
+"""
+A fee-free ticket of yours expires in four days or less. Sent once per ticket, to the bell alone.
+"""
+type FeeFreeTicketExpiringNotification implements Node & Notification {
+  createdOn: DateTime!
+
+  """
+  When the ticket stops being usable.
+  """
+  expiresAt: DateTime!
+  id: String!
+
+  """
+  How many live tickets the wallet held when reminded.
+  """
+  liveCount: Int!
+  notificationType: String!
+  readOn: DateTime
+  user: User!
+}
+
+"""
+Why a fee-free ticket waives no fee on an order.
+"""
+enum FeeFreeTicketIneligibleReason {
+  LIQUIDITY_PROGRAM
+  NOT_ETHEREUM
+  NO_FEE
+  NO_TICKET
+  OWN_ORDER
+  PRIVATE_SALE
+  REFERRED_PURCHASE
+}
+
+"""
+BUY: the taker accepts a listing and pays the price minus the fee. SELL: the taker accepts a bid and receives the whole bid.
+"""
+enum FeeFreeTicketSide {
+  BUY
+  SELL
+}
+
+"""
+What earned a fee-free ticket. NAME, EMAIL and IMPORT are retired and never granted: activation earns one ACTIVATION ticket.
+"""
+enum FeeFreeTicketSource {
+  ACTIVATION
+  BUY_WITH_LOAN
+  EMAIL
+  FIRST_LOAN_GIVEN
+  FIRST_LOAN_TAKEN
+  IMPORT
+  LIQUIDITY_REWARD
+  NAME
+  REFERRAL
+}
+
+"""
+The authenticated wallet's fee-free tickets.
+"""
+type FeeFreeTicketWallet {
+  """
+  The most tickets an account earns in all, used and expired too.
+  """
+  capacity: Int!
+
+  """
+  Every way to earn a ticket; empty from 2027, when earning ends.
+  """
+  earnActions: [FeeFreeTicketEarnAction!]!
+
+  """
+  The 10 most recently expired unused tickets, latest first.
+  """
+  expired: [FeeFreeTicket!]!
+
+  """
+  Unused, unexpired tickets no checkout holds, soonest expiry first.
+  """
+  live: [FeeFreeTicket!]!
+
+  """
+  The 10 most recently used tickets, latest first.
+  """
+  used: [FeeFreeTicket!]!
+}
+
 type FloatStatHistory {
   timestamp: DateTime!
   value: Float!
@@ -3012,6 +3654,22 @@ input GalleryWorkInput {
   note: String! = ""
 }
 
+"""
+What kind of work a collection or an item is, derived from the category OpenSea files the collection under and, for an item on a contract that mints many artists' works, from the item's own metadata.
+"""
+enum Genre {
+  AI_ART
+  DIGITAL_ART
+  DOMAIN_NAMES
+  GAMING
+  GENERATIVE_ART
+  MEMBERSHIPS
+  MUSIC
+  PFP
+  PHOTOGRAPHY
+  VIRTUAL_WORLDS
+}
+
 type GeoAccess {
   blocked: Boolean!
   city: String
@@ -3130,12 +3788,169 @@ union GlobalSearchV2ResultNFTGlobalSearchV2ResultCollectionGlobalSearchV2ResultA
   | GlobalSearchV2ResultCollection
   | GlobalSearchV2ResultNFT
 
+"""
+A tag the search named, alone or with an artist: "genesis" finds the Genesis tag, "xcopy genesis" finds it for XCOPY. Its items are `listNfts(tags: [slug], artists: [artistId])`.
+"""
+type GlobalSearchV2ResultTag {
+  artistId: Int
+  artistName: String
+  artistSlug: String
+  label: String!
+  slug: String!
+}
+
 type GlobalSearchV2Results {
   accounts: [GlobalSearchV2ResultAccount!]!
   artists: [GlobalSearchV2ResultArtist!]!
   collections: [GlobalSearchV2ResultCollection!]!
   editions: [GlobalSearchV2ResultEdition!]!
   nfts: [GlobalSearchV2ResultNFT!]!
+  tags: [GlobalSearchV2ResultTag!]!
+}
+
+"""
+GONDI's live public listings against OpenSea's, in ETH and WETH only: what the All GONDI listings page's top cards show. Shared across visitors for a few minutes.
+"""
+type GondiListingsComparison {
+  """
+  Over those NFTs alone, the mean of how much lower the GONDI price is, as a percentage of the OpenSea price. Null when none is cheaper on GONDI.
+  """
+  averageSavingPercent: Float
+
+  """
+  The NFTs with a live public GONDI ask and no live public OpenSea ask in any currency.
+  """
+  exclusiveListings: Int!
+
+  """
+  Up to 3 of the exclusive listings' NFTs, the priciest first.
+  """
+  exclusiveSampleNfts: [NFT!]!
+
+  """
+  The collections with a live GONDI listing whose cheapest live ask is on GONDI, a tie included.
+  """
+  gondiFloorCollections: Int!
+
+  """
+  The GONDI-listed NFTs at the floor of those collections whose cheapest live ask is on GONDI: their cheapest GONDI ask is the collection's, ties included.
+  """
+  gondiFloorItems: Int!
+
+  """
+  Up to 3 NFTs at a GONDI floor, one per collection, the priciest floors first.
+  """
+  gondiFloorSampleNfts: [NFT!]!
+
+  """
+  The NFTs with a live public GONDI ask, the ones compared.
+  """
+  gondiListings: Int!
+
+  """
+  The NFTs whose live public GONDI ask is cheaper than their cheapest live public OpenSea ask.
+  """
+  itemsCheaperOnGondi: Int!
+
+  """
+  The NFTs with a live public ask on both GONDI and OpenSea at different prices; an ask listed on OpenSea at its GONDI price does not count.
+  """
+  itemsListedOnBoth: Int!
+
+  """
+  Over those NFTs, the median of how much lower the GONDI price is, as a percentage of the OpenSea price; negative when GONDI asks more. Null when no NFT is listed on both at different prices.
+  """
+  medianDiscountPercent: Float
+
+  """
+  The collections with a live GONDI listing whose cheapest live ask is on OpenSea.
+  """
+  openseaFloorCollections: Int!
+
+  """
+  Over those NFTs, OpenSea's prices minus GONDI's, in ETH.
+  """
+  totalDifferenceEth: Float!
+
+  """
+  Over those NFTs alone, OpenSea's prices minus GONDI's, in ETH.
+  """
+  totalSavingEth: Float!
+}
+
+"""
+The deals among GONDI's live public listings, in ETH and WETH only: each NFT's cheapest GONDI ask against its estimated value, its top offer and the loan offers that finance it. Shared across visitors for a few minutes.
+"""
+type GondiListingsDeals {
+  """
+  The listings priced at or under the item's top offer.
+  """
+  atOrUnderTopOffer: Int!
+
+  """
+  The listings priced under the item's estimated value, the value the VALUATION sort ranks by.
+  """
+  belowValuation: Int!
+
+  """
+  The listings a live loan offer finances for any buyer: those the Buy with loan column (LOAN_OUT_OF_POCKET) has a value for.
+  """
+  buyableWithLoan: Int!
+
+  """
+  The deepest of those discounts, as a percentage of the estimated value. Null when no listing is under it.
+  """
+  largestValuationDiscountPercent: Float
+
+  """
+  The least a buyer pays upfront for one of them with the loan, in ETH. Null when no listing is financed.
+  """
+  lowestUpfrontEth: Float
+
+  """
+  The listings priced at most 5% above the item's top offer, the value the HIGHEST_BID sort ranks by.
+  """
+  nearTopOffer: Int!
+}
+
+"""
+GONDI's live public listings posted in the last 24 hours, in ETH and WETH only. A listing whose seller had a public ask on the same NFT live in the 30 days before, on any marketplace, is a relist: a price drop when it is cheaper than the lowest of their GONDI asks in its currency, otherwise neither new nor a drop. An ask elsewhere posted less than 10 minutes before the GONDI one is the same listing on both and does not count. Only the NFT's 10 latest asks of any marketplace are searched, so an older ask is not seen. Shared across visitors for a few minutes.
+"""
+type GondiListingsLastDay {
+  """
+  The deepest of those cuts, as a percentage of the earlier lowest ask. Null when there is no price drop.
+  """
+  largestPriceDropPercent: Float
+
+  """
+  How many collections those listings are in.
+  """
+  newListingCollections: Int!
+
+  """
+  Up to 3 of the new listings' NFTs, the priciest first.
+  """
+  newListingSampleNfts: [NFT!]!
+
+  """
+  The listings that are not relists: the seller had no earlier ask on the NFT, on GONDI or elsewhere.
+  """
+  newListings: Int!
+
+  """
+  Those listings' prices added up, in ETH.
+  """
+  newListingsValueEth: Float!
+
+  """
+  Up to 3 of the price drops' NFTs, the deepest cut first.
+  """
+  priceDropSampleNfts: [NFT!]!
+
+  """
+  The relists cheaper than their seller's lowest earlier ask.
+  """
+  priceDrops: Int!
 }
 
 scalar Hash
@@ -3331,6 +4146,34 @@ type ItemLoanOptionEdge {
   node: ItemLoanOption!
 }
 
+type ItemReferralReward implements Node {
+  createdAt: DateTime!
+  currencyAddress: Address!
+  feeAmount: BigInt!
+  id: String!
+  paidAt: DateTime
+  paidTxHash: String
+  sale: Sale!
+}
+
+type ItemReferralRewardConnection {
+  edges: [ItemReferralRewardEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type ItemReferralRewardEdge {
+  cursor: String!
+  node: ItemReferralReward!
+}
+
+type ItemReferralTotal {
+  currencyAddress: Address!
+  earned: BigInt!
+  paid: BigInt!
+  saleCount: Int!
+}
+
 enum ItemType {
   EDITION
   ONE_OF_ONE
@@ -3353,6 +4196,23 @@ scalar JSON
   @specifiedBy(
     url: "https://ecma-international.org/wp-content/uploads/ECMA-404_2nd_edition_december_2017.pdf"
   )
+
+"""
+A language the web app is written in: EN, ZH_CN, ZH_TW, ES, FR, RU, VI, DE, PT, IT or TR.
+"""
+enum Language {
+  DE
+  EN
+  ES
+  FR
+  IT
+  PT
+  RU
+  TR
+  VI
+  ZH_CN
+  ZH_TW
+}
 
 """
 How far back the portfolio leaderboard compares ranks; ALL compares with its first day.
@@ -3405,6 +4265,21 @@ type LendingMarketCurrencyAmount {
   USD value in micro-USD; null when the currency rate is unavailable.
   """
   usdAmount: BigInt
+}
+
+"""
+The loans initiated over one UTC day.
+"""
+type LendingMarketDailyOrigination {
+  """
+  Midnight UTC of the day.
+  """
+  day: DateTime!
+
+  """
+  Initiated principal at current rates, in micro-USD, counted like a period's `originatedUsd`. Null when a loan's initiation snapshot or a currency rate is missing.
+  """
+  originatedUsd: BigInt
 }
 
 enum LendingMarketPeriod {
@@ -3513,6 +4388,11 @@ type LendingMarketPulse {
   Distinct loans originated during the rolling 24 hours.
   """
   newLoans24h: Int!
+
+  """
+  Each UTC day's initiated loan principal, oldest first, over the last 30 days and today so far.
+  """
+  originatedByDay: [LendingMarketDailyOrigination!]!
 
   """
   Outstanding principal from latest collection samples, in micro-USD. Null if any current currency rate is unavailable.
@@ -3652,6 +4532,21 @@ type Listing implements Node {
   user: User!
 }
 
+"""
+How a listing posted in the last day compares with its seller's earlier asks on the same NFT, as the All GONDI listings cards count it.
+"""
+enum ListingChange {
+  """
+  The seller had no earlier ask on the NFT, live in the last 30 days, in the same currency.
+  """
+  NEW
+
+  """
+  Cheaper than the lowest of the seller's earlier asks.
+  """
+  PRICE_DROP
+}
+
 type ListingConnection {
   edges: [ListingEdge!]!
   pageInfo: PageInfo!
@@ -3707,6 +4602,31 @@ type ListingEnding implements NeedsActionItem {
   The id of what the item is about (its loan, listing, trade, auction, wallet link or loan offer), which dismissNeedsAction takes with kind.
   """
   subjectId: String!
+}
+
+"""
+Which of the All GONDI listings cards' rules a listing meets, for the tags on its row. Only ETH and WETH asks compare.
+"""
+type ListingTags {
+  """
+  A GONDI ask under the NFT's estimated value: the discount, as a percentage of that value. Null otherwise.
+  """
+  belowValuationPercent: Float
+
+  """
+  A GONDI ask under the NFT's cheapest live OpenSea ask: the saving, as a percentage of the OpenSea price. Null otherwise.
+  """
+  cheaperThanOpenSeaPercent: Float
+
+  """
+  A live public GONDI ask posted in the last day whose seller had no earlier ask on the NFT, on GONDI or elsewhere.
+  """
+  isNew: Boolean!
+
+  """
+  A live public GONDI ask posted in the last day that is cheaper than its seller's lowest earlier ask: the cut, as a percentage of that earlier ask. Null otherwise.
+  """
+  priceDropPercent: Float
 }
 
 """
@@ -4333,6 +5253,154 @@ type LostSourceNotification implements Node & Notification {
   user: User!
 }
 
+"""
+A wrap family's or the whole NFT market's days, for the Analytics page.
+"""
+type MarketAnalytics {
+  """
+  The family's naked collection; null for the whole market.
+  """
+  collectionId: Int
+
+  """
+  The period's days, oldest first, through yesterday.
+  """
+  days: [MarketAnalyticsDay!]!
+
+  """
+  The family whose `marketCapShare` the days carry: the asked one, or CryptoPunks for the whole market.
+  """
+  marketCapShareCollectionId: Int
+
+  """
+  The days of the period before, to compare with.
+  """
+  previousDays: [MarketAnalyticsDay!]!
+}
+
+"""
+One UTC day of the NFT market, or of one collection's wrap family.
+"""
+type MarketAnalyticsDay {
+  """
+  Wallets that bought or sold that day.
+  """
+  activeWallets: Int!
+
+  """
+  Sales that filled a listing. A sale of unknown origin is neither a buy nor a sell.
+  """
+  buySalesCount: Int!
+  buyVolumeEth: Float!
+  buyVolumeUsd: Float!
+
+  """
+  `costBucketsValue` with the day's floor as every item's worth; null on a day without a floor too.
+  """
+  costBucketsFloor: [Int!]
+
+  """
+  How many items fall in each bucket of what their holder paid over their Est. value at the day's end, split at 0.5, 0.8, 1, 1.2, 1.5 and 2: seven counts, below 0.5 first. Null for the market and on a day not valued.
+  """
+  costBucketsValue: [Int!]
+
+  """
+  Whether `estimatedValueEth` was back-calculated from a later one rather than recorded on the day. Always false.
+  """
+  estimatedValueBackCalculated: Boolean!
+    @deprecated(
+      reason: "Every Est. value is the sum of the items' Est. value as of the day's end, so none is back-calculated; this is always false."
+    )
+
+  """
+  What the items are worth on GONDI at the day's end, their Est. values summed; for the market, over its collections with a floor that day.
+  """
+  estimatedValueEth: Float
+
+  """
+  The share, from 0 to 1, of the market's Est. value held by `MarketAnalytics.marketCapShareCollectionId`.
+  """
+  estimatedValueShare: Float
+
+  """
+  USD per ETH at the day's end, to convert its ETH figures.
+  """
+  ethUsd: Float
+
+  """
+  The family's lowest listing at the day's end; null for the market.
+  """
+  floorEth: Float
+
+  """
+  The family's items that existed at the day's end with an Est. value then, which the holder figures count; null for the market and on a day not valued.
+  """
+  holderItems: Int
+
+  """
+  What the holders of those items had paid by the day's end: each item's last sale before it, its wrapped twins' included, or without one what its mint paid an item, in ETH at its time, and 0 for an item neither sold nor minted at a known price. Free transfers, sales to oneself, round trips, a wrapper's mints and prices thousands of times the item's Est. value that day do not count. Null for the market and on a day not valued.
+  """
+  holdersCostEth: Float
+
+  """
+  Items whose holder paid less than the day's floor; null for the market, on a day not valued and on a day without a floor.
+  """
+  itemsInProfitFloor: Int
+
+  """
+  Items whose Est. value at the day's end is above what their holder paid; null for the market and on a day not valued.
+  """
+  itemsInProfitValue: Int
+
+  """
+  Floor times supply at the day's end, summed over the Collections page's collections for the market.
+  """
+  marketCapEth: Float
+
+  """
+  The share, from 0 to 1, of the market's market cap held by `MarketAnalytics.marketCapShareCollectionId`.
+  """
+  marketCapShare: Float
+
+  """
+  Sales that day, leaving out free transfers and sales to oneself.
+  """
+  salesCount: Int!
+
+  """
+  Sales that filled an offer.
+  """
+  sellSalesCount: Int!
+  sellVolumeEth: Float!
+  sellVolumeUsd: Float!
+
+  """
+  The day's start, in UTC.
+  """
+  timestamp: DateTime!
+
+  """
+  The family's best collection offer at the day's end, fees included; null for the market or without one.
+  """
+  topOfferEth: Float
+
+  """
+  Wallets the day's purchases settled in.
+  """
+  uniqueBuyers: Int!
+  uniqueSellers: Int!
+
+  """
+  What the day's sales fetched, each in ETH at its time.
+  """
+  volumeEth: Float!
+
+  """
+  What the day's sales fetched, each in USD at its time.
+  """
+  volumeUsd: Float!
+}
+
 type MarketDepthLevel {
   priceNative: Float!
   quantity: Int!
@@ -4414,6 +5482,7 @@ enum MarketPlaceType {
   NFTX
   NFT_STRATEGY
   OPEN_SEA
+  OSWIKI
   SUPER_RARE
   X2Y2
 }
@@ -4628,6 +5697,11 @@ type Mutation {
   cancelSaleAuction(auctionId: Int!): SaleAuction!
 
   """
+  Cancels the signed-in maker's open trade-in without a transaction: GONDI's zone no longer signs a fill of it.
+  """
+  cancelTradeIn(id: String!): Boolean!
+
+  """
   Cancels the caller's trade orders that have `cancelsOffChain` without a transaction, and returns the ids of the rest with the calldata of their Seaport on-chain cancel.
   """
   cancelTradeOrders(orderIds: [Int64!]!): CancelTradeOrdersResult!
@@ -4793,6 +5867,11 @@ type Mutation {
   placeSaleAuctionBid(bidInput: PlaceSaleAuctionBidInput!): SaleAuctionBidResultSignatureRequest!
 
   """
+  Prepares the mint of one token of a drop with a loan on it, for the signed-in wallet. Returns a SignatureRequest for `emitSignature` first: sign its `typedData`, then call again with the same input, the signature, and `tokenId` set to the typed data's `tokenId`, to receive the DropMintWithLoanFill to send. Nothing is stored. Refused when the artist has not allowed the offers' purchase bundler as a payer of the drop (`Drop.mintWithLoanEnabled`, `Drop.loanPayers`).
+  """
+  prepareDropMintWithLoan(mintInput: DropMintWithLoanInput!): DropMintWithLoanFillSignatureRequest!
+
+  """
   Publishes a bid on one NFT that a loan pays for when its owner accepts. Returns a SignatureRequest for `emitSignature` first: sign its `typedData`, then call again with the same input and the signature to receive the BidWithLoanOrder.
   """
   publishBidWithLoanOrder(orderInput: BidWithLoanOrderInput!): BidWithLoanOrderSignatureRequest!
@@ -4847,6 +5926,11 @@ type Mutation {
   ): SellAndRepayOrderSignatureRequestExtraSeaportData!
 
   """
+  Sends a trade-in request: the maker's NFTs plus an amount for any one NFT of a wanted set. Like publishDealOrder, it may return a SignatureRequest: sign its typedData and call again with the same input, the signature in `signature` and the fee the signed order carries in `fee`.
+  """
+  publishTradeInRequest(input: TradeInRequestInput!): TradeInRequestSignatureRequest!
+
+  """
   Count one open of a published gallery. Opens by the gallery's own account and of drafts are not counted; returns whether it counted.
   """
   recordGalleryVisit(galleryId: Int!, turnstileToken: String!): Boolean!
@@ -4855,7 +5939,13 @@ type Mutation {
   Count an open of a short import link (gondi.xyz/i/<code>), reported by the page it lands on once it has rendered in a browser, so a link preview's fetch is never counted. A reload within a minute counts once; returns whether this open counted.
   """
   recordImportShortLinkOpen(code: String!): Boolean!
+
+  """
+  Record that the signed-in user opened an item through another user's item referral link. A buy of the item on GONDI within the program's window then earns that user GONDI's sale fee. Opening one's own link, or a liquidity program item, records nothing.
+  """
+  recordItemReferral(nftId: Int!, sharerId: Int!): Void
   recordItemVisit(itemId: String!, itemType: ItemVisitType!, turnstileToken: String!): Boolean!
+  refreshAccessToken: String!
 
   """
   Refreshes NFT metadata and image
@@ -4913,6 +6003,11 @@ type Mutation {
   Removes a loan top-up request.
   """
   removeTopUpRequest(loanId: String!): TopUpRequest!
+
+  """
+  Mark a drop draft ready for GONDI's review, which alerts GONDI's staff. Asking again keeps the first request; GONDI reopening an approved drop clears it. Refused once GONDI approved the drop.
+  """
+  requestDropReview(dropId: Int!): Drop!
   resendVerificationEmail(userId: Int!): Void
 
   """
@@ -4973,6 +6068,11 @@ type Mutation {
   Override the watch-notification switch for one NFT your account watches, or pass null to clear the override so the NFT follows the switch again. An NFT it does not watch fails with NOT_FOUND; unwatching drops the override.
   """
   setNftWatchNotifications(enabled: Boolean = null, nftId: Int!): Void
+
+  """
+  Write the account's notifications in this language from now on, on every wallet linked to it: the language the web app shows. Returns the language now in force.
+  """
+  setNotificationLanguage(language: Language!): Language!
 
   """
   Turn notification events on or off per channel, from the wallet you are signed in with. Every wallet linked to yours then reads the same choices. Returns the preferences now in force.
@@ -5126,6 +6226,11 @@ type NFT implements Node {
   When the ENS name this NFT stands for expires. From then on it cannot be transferred until it is renewed, and the orders on it are taken down for good. Null for an NFT that is not an ENS name.
   """
   expirationDate: DateTime
+
+  """
+  The item's genre: its own for an item on a contract that mints many artists' works (SuperRare, Foundation, KnownOrigin...), its collection's otherwise. Null when neither has one.
+  """
+  genre: Genre
   id: String!
   image: Asset
   isExcluded: Boolean
@@ -5135,6 +6240,11 @@ type NFT implements Node {
   Whether any wallet of the authenticated user's account follows this NFT. False when anonymous.
   """
   isFollowed: Boolean!
+
+  """
+  Copies the token was issued with on its original chain, as its metadata's `Total Supply` trait states, to the nearest whole copy. For an Emblem Vault card it counts the copies still on Bitcoin, which erc1155Supply does not, and it does not drop when copies are burned. Null when the metadata states none, the value is not a positive number, or the token is not an ERC1155.
+  """
+  issuedSupply: BigInt
   itemType: ItemType
   listed: Listing
 
@@ -5179,10 +6289,25 @@ type NFT implements Node {
   rarityScore: Float
 
   """
+  The royalties a sale of this NFT may pay. On a shared contract such as SuperRare's, each token's own, read from the Royalty Registry engine, and null when the engine cannot be read; otherwise its collection's active royalties.
+  """
+  royalties: [Royalty!]
+
+  """
   The NFT's auction in progress, if any.
   """
   saleAuction: SaleAuction
+
+  """
+  Ids of the GONDI user vaults whose only contents are copies of this NFT, no other NFT and no ERC-20 balance, newest first and burned vaults included. An ERC-1155 token is only borrowed against inside a vault, so its loans and the sales of its vaulted copies are events on these vaults. Empty when no vault holds only this NFT.
+  """
+  singleItemVaultIds: [Int!]!
   statistics: NftStatistics!
+
+  """
+  The curated tags the item carries: its own, its edition's and its collection's, such as Genesis on an artist's first mint.
+  """
+  tags: [Tag!]!
   tokenId: BigInt!
   traits: [Trait!]!
   url: String
@@ -5253,12 +6378,80 @@ type NFTPriceSample implements Node {
   bestOfferForBuyWithLoan: Offer
   currencyAddress: Address!
   id: String!
+  listingTags: ListingTags!
   order: Order!
   orderId: Int64!
   surveyedId: Int!
   taker: Address!
   timestamp: Int!
   value: BigInt!
+}
+
+enum NativeOrderChange {
+  CANCELLED
+  CREATED
+  EXECUTED
+  INVALIDATED
+  REVALIDATED
+}
+
+type NativeOrderUpdate {
+  blockchain: String!
+  change: NativeOrderChange!
+  collectionId: Int!
+
+  """
+  The contract the order trades on: a wrapped collection's wrapper.
+  """
+  contractAddress: Address!
+  currencyAddress: Address!
+
+  """
+  What a descending listing asks at `expiration`, its price falling linearly from `price` at `startTime`; null for a fixed price.
+  """
+  endPrice: BigInt
+
+  """
+  The order's Seaport parameters, to fill it with `signature`; integers kept as strings across JavaScript JSON parsing when requested.
+  """
+  evmOrder(integerStrings: Boolean! = false): JSON
+  executions: Int!
+  expiration: DateTime!
+  fees: BigInt!
+  isAsk: Boolean!
+  maker: Address!
+
+  """
+  The marketplace contract that fills the order.
+  """
+  marketPlaceAddress: Address!
+  maxExecutions: Int!
+  netAmount: BigInt!
+  orderId: String!
+
+  """
+  The order's kind, as `Order.orderType` names it: single_nft_order, collection_order, trait_order and so on.
+  """
+  orderType: String!
+
+  """
+  The order's hash.
+  """
+  originalId: Hash!
+  price: BigInt!
+  signature: Signature!
+
+  """
+  The order's collection slug.
+  """
+  slug: String!
+  startTime: DateTime!
+  taker: Address!
+
+  """
+  The token the order names; null for a collection, trait or set bid.
+  """
+  tokenId: BigInt
 }
 
 """
@@ -5571,15 +6764,65 @@ type NftValuation {
   value: Float!
 }
 
+"""
+Ranges, in ETH, on the values the listings table shows for each NFT. An absent range filters nothing; a set one drops the NFTs without that value.
+"""
+input NftValueRangesInput {
+  """
+  What a buyer pays upfront for the best ask with the best loan offer, the value the LOAN_OUT_OF_POCKET sort ranks by. Requires withAsksConfig.withPrice, whose currencyAddresses and forTaker pick the ask.
+  """
+  buyWithLoanOutOfPocket: Interval = null
+
+  """
+  The highest net bid (item, collection or trait) the HIGHEST_BID sort ranks by.
+  """
+  highestBid: Interval = null
+
+  """
+  The valuation snapshot the VALUATION sort ranks by.
+  """
+  valuation: Interval = null
+}
+
 input NftWithAsksConfigInput {
+  """
+  If true, it will only return the NFTS whose best ask is at or below their collection's floor, the cheapest ask across marketplaces as Collection.statistics.floorPrice reports it. Only asks and floors in ETH or WETH compare.
+  """
+  atCollectionFloor: Boolean = null
+
   """
   If enabled, it will only return the NFTS back on the market, leaving out NFTS without asks. Requires 1 to 3 `slugs`.
   """
   backOnTheMarket: BackOnTheMarketInput = null
+
+  """
+  If true, it will only return the NFTS whose best ask is priced under their estimated value, the valuation the VALUATION sort ranks by. Only asks in ETH or WETH compare.
+  """
+  belowValuation: Boolean = null
+
+  """
+  If true, it will only return the NFTS whose best ask is on GONDI and cheaper than the NFT's cheapest live public OpenSea ask, the items the All GONDI listings Cheaper than OpenSea card compares. Only asks in ETH or WETH compare.
+  """
+  cheaperThanOpenSea: Boolean = null
   currencyAddresses: [Address!] = null
+
+  """
+  If true, it will only return the NFTS whose best ask is on GONDI and that have no live public OpenSea ask in any currency, the items the All GONDI listings Exclusive card counts. Only asks in ETH or WETH compare.
+  """
+  exclusiveToGondi: Boolean = null
   forTaker: Address = null
   listedSince: DateTime = null
+
+  """
+  If set, it will only return the NFTS whose best ask is a GONDI ask posted in the last 24 hours that is new or a price drop, by the rule the All GONDI listings New today and Fresh price drops cards count with. A relist at or above the seller's earlier GONDI low, or an item the seller listed elsewhere before, is neither. Only asks in ETH or WETH compare.
+  """
+  listingChange: ListingChange = null
   marketplaces: [MarketPlaceType!] = null
+
+  """
+  If true, it will only return the NFTS whose best ask is priced at most 5% above their top offer, the highest net bid the HIGHEST_BID sort ranks by. Only asks in ETH or WETH compare.
+  """
+  nearTopOffer: Boolean = null
   price: BigIntInterval = null
   withPrice: Boolean = null
 }
@@ -5589,6 +6832,11 @@ enum NftsSortField {
   When the wallets of ownersFilter.owners received the NFT, by the rule of NFT.acquiredAt; NFTs without a recorded arrival go last. Requires ownersFilter.owners.
   """
   ACQUIRED_AT
+
+  """
+  The floor of the NFT's collection in ETH, the lowest across its wrap family as Collection.statistics.floorPrice reports it; NFTs whose collection has no floor go last.
+  """
+  COLLECTION_FLOOR
   HIGHEST_BID
   LAST_SALE_DATE
   LAST_SALE_PRICE
@@ -5648,6 +6896,7 @@ enum NotificationChannel {
   EMAIL
   IN_APP
   PUSH
+  TELEGRAM
 }
 
 type NotificationConnection {
@@ -5665,6 +6914,7 @@ type NotificationEdge {
 What a user switches notifications on and off by, one channel at a time. A notification that is always delivered belongs to none.
 """
 enum NotificationEvent {
+  ARTIST_DROP
   AUCTION_ENDED
   AUCTION_SETTLED
   AUCTION_STARTED
@@ -5673,6 +6923,7 @@ enum NotificationEvent {
   BUY_OFFER
   COLLECTION_OFFER_FILLED
   LIQUIDITY_REWARD
+  LISTING_ENDED
   LISTING_IMPORT
   LOAN_DEFAULTED
   LOAN_EXTENDED
@@ -5716,6 +6967,7 @@ input NotificationPreferenceInput {
 
 enum NotificationType {
   ACTIVE_OFFER_NOTIFICATION
+  ARTIST_DROP_NOTIFICATION
   ASK_CANCELLED_NOTIFICATION
   ASK_CREATED_NOTIFICATION
   AUCTION_BID_CONFIRMATION_NOTIFICATION
@@ -5728,6 +6980,8 @@ enum NotificationType {
   DEAL_EXPIRATION_REMINDER_NOTIFICATION
   DEAL_NOTIFICATION
   EDITION_LOAN_OFFERS_HIDDEN_NOTIFICATION
+  FEE_FREE_TICKET_EARNED_NOTIFICATION
+  FEE_FREE_TICKET_EXPIRING_NOTIFICATION
   LINK_WALLET_ACCEPTED_NOTIFICATION
   LINK_WALLET_REQUESTED_NOTIFICATION
   LIQUIDITY_REWARD_NOTIFICATION
@@ -5751,6 +7005,7 @@ enum NotificationType {
   SALE_NOTIFICATION
   SET_NFT_NOTIFICATION
   TOP_UP_REQUESTED_NOTIFICATION
+  TRADE_IN_REQUEST_NOTIFICATION
   UNDERFUNDED_OFFER_NOTIFICATION
   WATCHED_NFT_NOTIFICATION
 }
@@ -6125,6 +7380,11 @@ enum OrderMatchMode {
 enum OrderModel {
   DEAL
   ORDER
+
+  """
+  A trade-in request, filled by giving one NFT it wants (`nftId`): `getOrderSaleCalldata` returns Seaport `fulfillAdvancedOrder` calldata signed by GONDI's zone for the taker, who pays the amount the request asks plus GONDI's fee in WETH and approves the NFT and WETH to the operator of the NFT collection's conduit. Refused while trade-ins are off.
+  """
+  TRADE_IN
 }
 
 enum OrderSide {
@@ -6879,6 +8139,10 @@ input PushSubscriptionInput {
 Query for the lending module
 """
 type Query {
+  """
+  The collections `marketAnalytics` covers, in the order the Analytics page offers them.
+  """
+  analyticsCollections: [Collection!]!
   collectionMarketDepth(collectionIds: [Int!]!): CollectionMarketDepth!
 
   """
@@ -6944,6 +8208,15 @@ type Query {
   getArtistBySlug(slug: String!): Artist
 
   """
+  The artists market over the period, the summary above the artists ranking. `artistType` and `ids` narrow it to the artists `listArtists` lists with the same arguments. ALL is computed once a day rather than live, so it may lag by a day, and is null for `ids` and before its first daily run.
+  """
+  getArtistsMarketSummary(
+    artistType: ArtistType = null
+    ids: [Int!] = null
+    period: ArtistStatsPeriod!
+  ): ArtistsMarketSummary
+
+  """
   The two transactions that accept a bid with loan, for the owner of the NFT it is addressed to.
   """
   getBidWithLoanFill(orderId: Int64!): BidWithLoanFill!
@@ -7003,11 +8276,29 @@ type Query {
   Get an edition by its slug.
   """
   getEditionBySlug(slug: String!): Edition!
+
+  """
+  Whether a fee-free ticket of the authenticated wallet waives the GONDI fee when it takes an order: buying a listing or selling into a bid.
+  """
+  getFeeFreeTicketEligibility(
+    orderIdInt64: Int64!
+
+    """
+    True when the buyer opened the listing through someone's share link: a referred buy takes no ticket. Ignored on a bid.
+    """
+    referredPurchase: Boolean! = false
+  ): FeeFreeTicketEligibility!
+
+  """
+  The authenticated wallet's fee-free tickets: the live ones and every way to earn one.
+  """
+  getFeeFreeTickets: FeeFreeTicketWallet!
   getFeedId: String!
   getFulfillManyOrdersCalldata(
     orderIds: [Int64!]!
     recipient: Address = null
   ): [FulfillManyOrdersCalldata!]!
+  getItemReferralTotals: [ItemReferralTotal!]!
 
   """
   Current lending principal and lender interest snapshot.
@@ -7034,7 +8325,11 @@ type Query {
   Top, Volume and Movers collection rankings for a rolling period.
   """
   getMarketOverview(timeframe: MarketOverviewTimeframe!): MarketOverview!
-  getNftByContractAddressAndTokenId(contractAddress: Address!, tokenId: BigInt!): NFT
+  getNftByContractAddressAndTokenId(
+    blockchain: BlockchainEnum = null
+    contractAddress: Address!
+    tokenId: BigInt!
+  ): NFT
   getNftBySlugAndTokenId(slug: String!, tokenId: BigInt!): NFT
   getOrderCancelCalldata(model: OrderModel = null, orderIdInt64: Int64 = null): Hex!
   getOrderSaleCalldata(
@@ -7042,7 +8337,17 @@ type Query {
     nftId: Int = null
     orderId: Int = null @deprecated(reason: "Use orderIdInt64 instead.")
     orderIdInt64: Int64 = null
+
+    """
+    True when the buyer opened the listing through someone's share link: a referred buy takes no ticket.
+    """
+    referredPurchase: Boolean = false
     taker: Address = null
+
+    """
+    Spend one of the signed-in wallet's fee-free tickets: the calldata charges `getFeeFreeTicketEligibility`'s `priceWithTicket` (a seller accepting a bid receives the whole bid) and holds the ticket for this order and taker for 30 minutes. Raises `FEE_FREE_TICKET_NOT_USABLE` when the order takes no ticket, never a full-price fill.
+    """
+    useFeeFreeTicket: Boolean = false
   ): Hex!
   getOutstandingDebt(borrowers: [Address!]!, currencyAddresses: [Address!] = null): BigInt!
   getOutstandingLoanStatistics: OutstandingLoanStatistics!
@@ -7165,6 +8470,11 @@ type Query {
   getWalletLendingSummary(address: Address!, role: WalletLendingRole!): WalletLendingSummary!
 
   """
+  What the wallets' active, visible loan offers and renegotiations add up to: how many there are, the principal offered per currency (most offers first), how many expire within 24 hours and how many their lender cannot fund right now. Each count matches listNftOffersAndRenegotiations with statuses [ACTIVE], hidden false and the matching only filter. At most 10 wallets.
+  """
+  getWalletLoanOffersSummary(addresses: [Address!]!): WalletLoanOffersSummary!
+
+  """
   Purchases, sales, borrows and lends from fromTimestamp to toTimestamp (each open when unset), in USD at current rates, plus their daily counts: over the last year, or with toTimestamp over that period, at most 366 days back from it. Only what crosses the wallets' boundary counts: a sale between two of the wallets is neither side, a sale's buying side is its buyer and the wallet the buyer moved the item on to within the hour (see Sale.forwardTransfers), and a borrow or lend is valued at the principal lent across it. A loan counts once per side, dated and valued when principal first crossed the boundary (normally its origination, otherwise the refinance that first moved principal across it); later refinances and renegotiations add nothing. At most 10 wallets.
   """
   getWalletTradingSummary(
@@ -7176,11 +8486,26 @@ type Query {
   globalSearchV2(searchTerm: String!): GlobalSearchV2Results!
 
   """
-  The home hero: the market's best listings across the largest collections. The first may be a rare listing a GONDI loan mostly pays for, one may be a CryptoPunk, and the rest are rarity floors, the cheapest way to own at least that much rarity. Ranked every few minutes; a listing shows only while it is still a live public ask. `first` is capped at 8.
+  How GONDI's live listings compare with OpenSea's: the discount on the items listed on both and who holds each collection's floor. Shared across visitors for a few minutes.
+  """
+  gondiListingsComparison: GondiListingsComparison!
+
+  """
+  The deals among GONDI's live listings: the ones under their estimated value, near their top offer, and buyable with a loan. Shared across visitors for a few minutes.
+  """
+  gondiListingsDeals: GondiListingsDeals!
+
+  """
+  GONDI's live listings posted in the last 24 hours: the new ones and the price drops, relists left out. Shared across visitors for a few minutes.
+  """
+  gondiListingsLastDay: GondiListingsLastDay!
+
+  """
+  The home hero: the market's best listings across the largest collections. The first may be a rare listing a GONDI loan mostly pays for, one may be a CryptoPunk, and the rest are rarity floors, the cheapest way to own at least that much rarity. Ranked every few minutes; a listing shows only while it is still a live public ask. `first` is capped at 10.
   """
   homeOpportunities(
     """
-    Maximum listings, clamped to 8.
+    Maximum listings, clamped to 10.
     """
     first: Int! = 8
   ): [HomeOpportunity!]!
@@ -7495,6 +8820,11 @@ type Query {
     first: Int = null
 
     """
+    Drops the collections whose floor is more than 3 times the highest of their last 5 sales, a lone ask rather than a price. A collection without a floor or a sale stays.
+    """
+    floorMatchesSales: Boolean! = false
+
+    """
     Filter by floor price in ETH using an interval (min/max).
     """
     floorPrice: Interval = null
@@ -7512,6 +8842,11 @@ type Query {
     searchTerm: String = null
     sortBy: [CollectionSortInput!] = null
     standards: [TokenStandardType!] = null
+
+    """
+    Only the collections carrying any of these tag slugs as a whole.
+    """
+    tags: [String!] = null
 
     """
     Keeps the collections whose traded volume over the given period, in ETH terms, is inside the interval.
@@ -7551,6 +8886,11 @@ type Query {
     statuses: [OrderStatusType!] = null
     walletAddresses: [Address!]!
   ): DealConnection!
+
+  """
+  The mints of one artist drop, the last one indexed first. A drop the viewer may not open is not found.
+  """
+  listDropMints(after: String, dropId: Int!, first: Int = null): DropMintConnection!
 
   """
   Artist drops, newest first: every approved drop, plus the drafts of the artists the authenticated wallet manages. `statuses` and `artistId` narrow the list.
@@ -7644,6 +8984,11 @@ type Query {
     fromTimestamp: Int = null
     nfts: [Int!] = null
     priceUsd: Interval = null
+
+    """
+    Collections named by slug, as in gondi.xyz/collections/<slug>, alongside or instead of their ids: a collection named either way matches. A slug that names no collection fails the request, and so do more than 50 distinct slugs.
+    """
+    slugs: [String!] = null
     toTimestamp: Int = null
     traits: [Int!] = null
     users: [Address!] = null
@@ -7662,6 +9007,12 @@ type Query {
     first: Int = null
     sortBy: [GallerySortInput!] = null
   ): GalleryConnection!
+
+  """
+  The collections whose items earn no item referral reward: the liquidity program's collections and their wrappers.
+  """
+  listItemReferralExcludedCollectionIds: [Int!]!
+  listItemReferralRewards(after: String, first: Int = null): ItemReferralRewardConnection!
   listListings(
     after: String
     blockchains: [BlockchainEnum!] = null
@@ -7735,6 +9086,7 @@ type Query {
     priceUsd: Interval = null
     slugs: [String!] = null
     sortBy: [LoanEventSortInput!] = null
+    toTimestamp: Int = null
     types: [LoanEventType!] = null
   ): LoanEventConnection!
 
@@ -7854,8 +9206,18 @@ type Query {
     """
     nfts: [Int!] = null
     onlyCollectionOffers: Boolean! = false
+
+    """
+    Keeps what expires within 24 hours.
+    """
+    onlyExpiringSoon: Boolean! = false
     onlyInactiveOrHidden: Boolean! = false
     onlyInvalid: Boolean! = false
+
+    """
+    Keeps the offers whose lender cannot cover the full principal right now; no renegotiation is ever short of funds.
+    """
+    onlyShortOfFunds: Boolean! = false
     onlySingleNftOffers: Boolean! = true
     sortBy: OffersSortInput = null
     statuses: [OfferStatus!] = null
@@ -7881,6 +9243,11 @@ type Query {
     excludeSlugs: [String!] = null
     first: Int = null
     flagged: Boolean = null
+
+    """
+    If true, only the NFTs of collections the signed-in wallet follows, or of artists any wallet of its account follows: a followed artist's collections and the NFTs linked to it. Signed out, it keeps nothing.
+    """
+    followed: Boolean = null
     inactive: Boolean = null
 
     """
@@ -7917,8 +9284,14 @@ type Query {
     slugs: [String!] = null
     sortBy: [NftsSortInput!] = null
     standards: [TokenStandardType!] = null
+
+    """
+    Only the NFTs carrying any of these tag slugs (such as genesis): on themselves, their edition or their collection.
+    """
+    tags: [String!] = null
     traitRanges: [TraitRangeOptionsInput!] = null
     traits: [TraitKeyValueOptionsInput!] = null
+    valueRanges: NftValueRangesInput = null
     withAsksConfig: NftWithAsksConfigInput = null
 
     """
@@ -8024,21 +9397,26 @@ type Query {
     marketplaces: [MarketPlaceType!] = null
 
     """
-    ANY needs side BID and collectionIds or traitIds (from one collection); orderTypes narrows the bid types.
+    ANY needs side BID and collectionIds, slugs or traitIds (from one collection); orderTypes narrows the bid types.
     """
     matchMode: OrderMatchMode! = ALL
     nfts: [OrderForNft!] = null
     onlyInvalid: Boolean = null
 
     """
-    Used together with collectionIds, or traitIds under matchMode ANY, to return orders of the given types scoped to them, or with maker alone to return that maker's orders of the given types. Ignored otherwise.
+    Used together with collectionIds or slugs, or traitIds under matchMode ANY, to return orders of the given types scoped to them, or with maker alone to return that maker's orders of the given types. Ignored otherwise.
     """
     orderTypes: [CollectionOrderType!] = null
     side: OrderSide = null
+
+    """
+    Collections named by slug, as in gondi.xyz/collections/<slug>, alongside or instead of their ids: a collection named either way matches. A slug that names no collection fails the request, and so do more than 50 distinct slugs.
+    """
+    slugs: [String!] = null
     sortBy: [OrderSortInput!] = null
 
     """
-    Orders of any status when omitted, except orders filtered by collectionIds without onlyInvalid, which default to [ACTIVE]. A request without ids, marketplaceIds, maker, nfts, collectionIds, traitIds, editionIds or exclusiveListings is refused unless it lists [ACTIVE] NATIVE asks.
+    Orders of any status when omitted, except orders filtered by collectionIds or slugs without onlyInvalid, which default to [ACTIVE]. A request without ids, marketplaceIds, maker, nfts, collectionIds, slugs, traitIds, editionIds or exclusiveListings is refused unless it lists [ACTIVE] NATIVE asks.
     """
     statuses: [OrderStatusType!] = null
     stealth: Boolean = null
@@ -8150,6 +9528,11 @@ type Query {
     Only sales whose price is within these USD bounds, converted with current rates as listEvents(priceUsd) does.
     """
     priceUsd: Interval = null
+
+    """
+    Collections named by slug, as in gondi.xyz/collections/<slug>, alongside or instead of their ids: a collection named either way matches. A slug that names no collection fails the request, and so do more than 50 distinct slugs.
+    """
+    slugs: [String!] = null
     sortBy: [SalesSortInput!] = null
     toTimestamp: Int = null
     traits: [Int!] = null
@@ -8239,18 +9622,40 @@ type Query {
     statuses: [LoanStatusType!] = null
     terms: TermsFilter = null
   ): SourceLostSourceConnection!
+
+  """
+  Open trade-in requests that would take an NFT these owners hold, or this NFT: one match per request and NFT, newest request first. Each NFT is one the request wants and does not exclude, that can be traded, and that its maker does not hold. Pass owners or nftId. Matches are public, as the requests and who holds what are.
+  """
+  listTradeInMatches(
+    after: String
+    first: Int!
+    nftId: Int = null
+    owners: [Address!] = null
+  ): TradeInMatchConnection!
+
+  """
+  Trade-in requests wanting an NFT of a collection, or sent by these makers, newest first. Requests are public.
+  """
+  listTradeInRequests(
+    after: String
+    collectionId: Int = null
+    first: Int!
+    makers: [Address!] = null
+    statuses: [TradeInStatus!] = null
+  ): TradeInRequestConnection!
   listUsers(after: String, first: Int! = 10, walletAddresses: [Address!]!): UserConnection!
 
   """
-  The wallets' flips (see listWalletFlips) totalled per collection, most flipped first. fromTimestamp keeps the flips sold from then on, whenever they were bought. At most 10 wallets.
+  The wallets' flips (see listWalletFlips) totalled per collection, most flipped first. fromTimestamp and toTimestamp keep the flips sold in that period, each bound inclusive and open when unset, whenever they were bought. At most 10 wallets.
   """
   listWalletFlipCollections(
     addresses: [Address!]!
     fromTimestamp: Int = null
+    toTimestamp: Int = null
   ): [WalletFlipCollection!]!
 
   """
-  Items the wallets bought and later sold, newest sale first by default. Each sale by the wallets pairs with the item's latest earlier sale not between two of them, when one of them bought it there; an item that arrived otherwise (mint, transfer, foreclosure, P2P trade) is left out. Proceeds are net of the fees of the order the sale filled when it is known, and each side is valued in ETH at its own time. collectionIds keeps the flips sold in those collections (an empty list keeps none) and fromTimestamp those sold from then on, whenever they were bought. At most 10 wallets.
+  Items the wallets bought and later sold, newest sale first by default. Each sale by the wallets pairs with the item's latest earlier sale not between two of them, when one of them bought it there; an item that arrived otherwise (mint, transfer, foreclosure, P2P trade) is left out. Proceeds are net of the fees of the order the sale filled when it is known, and each side is valued in ETH at its own time. collectionIds keeps the flips sold in those collections (an empty list keeps none) and fromTimestamp and toTimestamp those sold in that period, each bound inclusive and open when unset, whenever they were bought. At most 10 wallets.
   """
   listWalletFlips(
     addresses: [Address!]!
@@ -8259,6 +9664,7 @@ type Query {
     first: Int! = 10
     fromTimestamp: Int = null
     sortBy: WalletFlipSortInput = null
+    toTimestamp: Int = null
   ): WalletFlipConnection!
 
   """
@@ -8291,6 +9697,11 @@ type Query {
     grouping: LoanDealGrouping! = COLLECTION
     ranking: LoanDealRanking!
   ): [LoanDeal!]!
+
+  """
+  A tracked collection's wrap family's market, or the whole NFT market's without `collectionId`, day by day over `period` through yesterday, with the period before to compare with. Only the collections `analyticsCollections` lists are tracked.
+  """
+  marketAnalytics(collectionId: Int = null, period: AnalyticsPeriod!): MarketAnalytics!
   me: User
 
   """
@@ -8353,6 +9764,16 @@ type Query {
   The Telegram chat the viewer's account gets its notifications in, or null when no wallet of the account linked one.
   """
   telegramConnection: TelegramConnection
+
+  """
+  The most valuable trade executed over a period, valued as `TopTrade` says; null when none was. Shared across visitors for a few minutes.
+  """
+  topTrade(period: CollectionVolumePeriod!): TopTrade
+
+  """
+  Who a trade-in request would reach before it is sent: the NFTs it wants that someone other than the signed-in maker holds, their owners, and how many of those NFTs its offer beats.
+  """
+  tradeInReach(input: TradeInTargetInput!): TradeInReach!
 
   """
   The key a browser subscribes to this server's push messages with, as the `applicationServerKey` of `PushManager.subscribe()`. Null when the server has none configured.
@@ -8560,6 +9981,10 @@ type Sale implements Activity & Event & Node {
   """
   forwardTransfers: [Transfer!]!
   id: String!
+
+  """
+  The marketplace the sale is attributed to, as `MarketPlace.<Name>`. Gondi and OpenSea both settle on Seaport, so a Seaport fill reads `MarketPlace.Native` when the Gondi order book holds the filled order, when it settled through a Gondi contract (sell & repay, buy now pay later) or through the Gondi matching engine, and `MarketPlace.OpenSea` otherwise.
+  """
   marketPlace: String!
   marketPlaceAddress: Address
   nft: NFT!
@@ -8586,6 +10011,11 @@ type Sale implements Activity & Event & Node {
   The USDC price of one unit of the sale's currency at the sale's timestamp: the price times it is the sale's USD value then. Null when no rate is recorded for either currency at that time.
   """
   usdcPriceAtTimestamp: Float
+
+  """
+  Whether the fill's transaction went through the Gondi app: its Seaport calldata ends with Gondi's tag, the first 4 bytes of keccak256('gondi.xyz') (0xe8feb17d). It can be true for an OpenSea order filled from the Gondi app, which `marketPlace` names OpenSea unless the fill settled through a Gondi contract. Null for sales indexed before the tag was read and for marketplaces other than Seaport.
+  """
+  viaGondi: Boolean
 }
 
 """
@@ -9518,6 +10948,11 @@ type Subscription {
     """
     offerCancellations: Boolean = null
     priceUsd: Interval = null
+
+    """
+    Collections named by slug, as in gondi.xyz/collections/<slug>, alongside or instead of their ids: a collection named either way matches. A slug that names no collection fails the request, and so do more than 50 distinct slugs.
+    """
+    slugs: [String!] = null
     users: [Address!] = null
 
     """
@@ -9532,13 +10967,36 @@ type Subscription {
   bidUpdates(nftIds: [Int!]!): BidUpdates!
 
   """
+  Stream the mints of one artist drop as they are indexed: each update holds every mint since the last one, the mints a chain reorganisation took back, and the drop with its new minted supply and status. A drop the viewer may not open is not found.
+  """
+  dropMintUpdates(dropId: Int!): DropMintsUpdate!
+
+  """
   Stream statistics of the active loans in `currencyAddresses`: one snapshot on subscribe, then a fresh one whenever a loan in those currencies is created, changes or is removed. Amounts are summed in raw units, so pass currencies that share decimals (for example WETH and RWETH).
   """
   lendingMarketStatisticsUpdates(currencyAddresses: [Address!]!): LendingMarketStatistics!
+
+  """
+  Public native listings and bids being created, becoming unavailable, returning, being cancelled or being executed. Includes hides and unhides. A partial fill keeps the order available; use the order expiration for expiry.
+  """
+  nativeOrderUpdates(
+    change: NativeOrderChange = null
+    collections: [Int!] = null
+
+    """
+    Collections named by slug, as in gondi.xyz/collections/<slug>, alongside or instead of their ids: a collection named either way matches. A slug that names no collection fails the request, and so do more than 50 distinct slugs.
+    """
+    slugs: [String!] = null
+  ): NativeOrderUpdate!
   saleListingUpdates(
     collections: [Int!] = null
     marketplaces: [MarketPlaceType!] = null
     nftIds: [Int!] = null
+
+    """
+    Collections named by slug, as in gondi.xyz/collections/<slug>, alongside or instead of their ids: a collection named either way matches. A slug that names no collection fails the request, and so do more than 50 distinct slugs.
+    """
+    slugs: [String!] = null
   ): SaleListingUpdate!
 }
 
@@ -9546,6 +11004,14 @@ type SwapQuote {
   feeBps: Int!
   rate: Float!
   slippageBps: Int!
+}
+
+"""
+A curated tag that groups items and collections across contracts. `label` is what a page shows; `slug` names it in filters.
+"""
+type Tag {
+  label: String!
+  slug: String!
 }
 
 """
@@ -9622,6 +11088,18 @@ type TopLenders {
   viewerRank: Int
 }
 
+"""
+The most valuable trade executed over a period: the larger of its two sides, each its ERC20 legs plus its NFTs at their collection's current floor.
+"""
+type TopTrade {
+  deal: Deal!
+
+  """
+  The trade's value in ETH terms, at current rates and floors.
+  """
+  valueEth: Float!
+}
+
 type TopUpRequest implements Node {
   createdDate: DateTime!
   desiredAprBps: BigInt
@@ -9662,6 +11140,148 @@ type TradeAwaitingAnswer implements NeedsActionItem {
   The id of what the item is about (its loan, listing, trade, auction, wallet link or loan offer), which dismissNeedsAction takes with kind.
   """
   subjectId: String!
+}
+
+"""
+One NFT an owner holds that an open trade-in request would take: the request wants it, does not exclude it, and the NFT can be traded.
+"""
+type TradeInMatch {
+  """
+  The request's id and the NFT's, as `<request id>:<nft id>`.
+  """
+  id: String!
+  nft: NFT!
+  request: TradeInRequest!
+}
+
+type TradeInMatchConnection {
+  edges: [TradeInMatchEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type TradeInMatchEdge {
+  cursor: String!
+  node: TradeInMatch!
+}
+
+"""
+Who a trade-in request would reach, before it is sent.
+"""
+type TradeInReach {
+  """
+  The wanted items someone other than the maker holds.
+  """
+  matchCount: Int!
+
+  """
+  The wanted items whose owners the request notifies: what the maker gives (their items at their top offers plus their amount) is at least the item's top offer plus the amount its owner would add.
+  """
+  notifiedItemCount: Int!
+
+  """
+  The distinct owners of those items.
+  """
+  walletCount: Int!
+}
+
+"""
+A trade-in request: the maker gives their NFTs plus `amount` for any one NFT of `collectionId` with `wantTraits`, or of `wantNfts`, never one of `excludedNftIds`, plus `wantAmount` from the owner who fills it. It is a Seaport order restricted to GONDI's signed zone, so a fill of it is a GONDI trade, and the filler pays GONDI's `fee` on top.
+"""
+type TradeInRequest {
+  amount: CurrencyAmount!
+  collection: Collection!
+  collectionId: Int!
+  createdDate: DateTime!
+  excludedNftIds: [Int!]!
+  expirationTime: DateTime!
+  fee: CurrencyAmount!
+  give: [NFT!]!
+  giveValue: CurrencyAmount!
+  id: String!
+  maker: Address!
+  matchCount: Int!
+  notifiedItemCount: Int!
+  status: TradeInStatus!
+  walletCount: Int!
+  wantAmount: CurrencyAmount
+  wantNfts: [NFT!]!
+  wantTraits: [TradeInTrait!]!
+}
+
+type TradeInRequestConnection {
+  edges: [TradeInRequestEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type TradeInRequestEdge {
+  cursor: String!
+  node: TradeInRequest!
+}
+
+"""
+A trade-in request: the maker's NFTs plus `amount` for any one NFT of the collection with `wantTraits`, or of `wantNftIds`, plus `wantAmount` from the owner who fills it. Published in two calls, as `publishDealOrder`: the first returns the order to sign; the second sends the same input with `signature`, and with `fee` set to the fee the signed order carries (its last consideration item).
+"""
+input TradeInRequestInput {
+  amount: Float!
+  collectionId: Int!
+  currencyAddress: Address!
+  excludedNftIds: [Int!]! = []
+  expirationTime: DateTime!
+  fee: BigInt = null
+  giveNftIds: [Int!]!
+  signature: Signature = null
+  startTime: BigInt!
+  wantAmount: Float! = 0
+  wantNftIds: [Int!]! = []
+  wantTraits: [TraitKeyValueOptionsInput!]! = []
+}
+
+"""
+An open trade-in request wants an NFT you hold, and what it gives beats the NFT's top offer plus what it asks you to add. One per request: `match` names the one of your NFTs it beats by the most, and listTradeInMatches lists every one it would take.
+"""
+type TradeInRequestNotification implements Node & Notification {
+  createdOn: DateTime!
+  id: String!
+  match: TradeInMatch!
+  notificationType: String!
+  readOn: DateTime
+  user: User!
+}
+
+union TradeInRequestSignatureRequest = SignatureRequest | TradeInRequest
+
+"""
+Where a trade-in stands.
+"""
+enum TradeInStatus {
+  CANCELLED
+  EXPIRED
+  FILLED
+  INACTIVE
+  OPEN
+}
+
+"""
+What a trade-in request takes and gives, to count who it reaches before it is sent.
+"""
+input TradeInTargetInput {
+  amount: Float!
+  collectionId: Int!
+  excludedNftIds: [Int!]! = []
+  giveNftIds: [Int!]! = []
+  wantAmount: Float! = 0
+  wantNftIds: [Int!]! = []
+  wantTraits: [TraitKeyValueOptionsInput!]! = []
+}
+
+"""
+A trait a trade-in wants, and the values it takes.
+"""
+type TradeInTrait {
+  key: String!
+  values: [String!]!
 }
 
 type Trait implements Node {
@@ -9973,6 +11593,11 @@ type TraitValue implements Node {
   id: String!
 
   """
+  Whether single-trait bids on the value earn in the liquidity program.
+  """
+  inLiquidityProgram: Boolean!
+
+  """
   Whether GONDI computed the value instead of reading it from the metadata: the `None` of a type an NFT lacks, or its `Trait count`.
   """
   isDerived: Boolean!
@@ -10106,6 +11731,7 @@ type User implements Node {
   mainMail: String
   originalProfilePicture: String @deprecated(reason: "DEPRECATED")
   profilePictureId: Int
+  profilePictureUrl: String
   size64ProfilePicture: String @deprecated(reason: "DEPRECATED")
   size128ProfilePicture: String @deprecated(reason: "DEPRECATED")
   size256ProfilePicture: String @deprecated(reason: "DEPRECATED")
@@ -10339,7 +11965,7 @@ type WalletFollowStats {
 type WalletHoldingCollection {
   collection: Collection!
   estimatedValueUsd: Float
-  heldCount: Int!
+  heldCount: Int64!
 }
 
 type WalletHoldingsSummary {
@@ -10393,6 +12019,27 @@ type WalletLinkRequest implements NeedsActionItem {
   The viewer's wallet the request asks to link.
   """
   walletAddress: Address!
+}
+
+type WalletLoanOffersOffered {
+  amount: BigInt!
+  currencyAddress: Address!
+  offerCount: Int!
+}
+
+type WalletLoanOffersSummary {
+  activeCount: Int!
+
+  """
+  Active offers that expire within 24 hours.
+  """
+  expiringSoonCount: Int!
+  offered: [WalletLoanOffersOffered!]!
+
+  """
+  Active offers whose lender's balance (or allowance) cannot cover the full principal right now. A renegotiation never counts: it goes inactive as soon as its lender cannot fund it.
+  """
+  shortOfFundsCount: Int!
 }
 
 type WalletTradingSummary {
