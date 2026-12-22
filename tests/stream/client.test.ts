@@ -70,15 +70,23 @@ class EventQueue {
   }
 }
 
+type ActivityUpdatesResolver = (args: Record<string, unknown>) => AsyncGenerator<object>;
+
 /**
  * Starts a graphql-ws server on a random port whose `activityUpdates` yields what the test pushes,
- * and records the arguments each subscription asked for.
+ * and records the arguments each subscription asked for. A test that needs the subscription to
+ * behave differently passes its own `activityUpdates` resolver instead.
  */
-const startServer = (
+const startServer = ({
   port = 0,
   queue = new EventQueue(),
-  subscriptionArguments: Record<string, unknown>[] = [],
-) => {
+  subscriptionArguments = [] as Record<string, unknown>[],
+  activityUpdates = async function* (args: Record<string, unknown>) {
+    subscriptionArguments.push(args);
+    for await (const event of queue.iterate())
+      yield { activityUpdates: { changedAt: new Date().toISOString(), event } };
+  } as ActivityUpdatesResolver,
+} = {}) => {
   const server = Bun.serve({
     port,
     fetch(request, bunServer) {
@@ -87,18 +95,7 @@ const startServer = (
       bunServer.upgrade(request);
       return new Response();
     },
-    websocket: makeHandler({
-      schema,
-      roots: {
-        subscription: {
-          activityUpdates: async function* (args: Record<string, unknown>) {
-            subscriptionArguments.push(args);
-            for await (const event of queue.iterate())
-              yield { activityUpdates: { changedAt: new Date().toISOString(), event } };
-          },
-        },
-      },
-    }),
+    websocket: makeHandler({ schema, roots: { subscription: { activityUpdates } } }),
   });
   return { server, queue, subscriptionArguments, url: `ws://localhost:${server.port}/graphql` };
 };
@@ -191,33 +188,19 @@ describe('GondiStreamClient', () => {
   });
 
   it('reports a slug the server rejects to onError', async () => {
-    const rejecting = Bun.serve({
-      port: 0,
-      fetch(request, bunServer) {
-        if (!handleProtocols(request.headers.get('sec-websocket-protocol') || ''))
-          return new Response('Bad Request', { status: 400 });
-        bunServer.upgrade(request);
-        return new Response();
-      },
-      websocket: makeHandler({
-        schema,
-        roots: {
-          subscription: {
-            activityUpdates: async function* () {
-              yield {
-                activityUpdates: () => {
-                  throw new Error('Unknown collection slug: argonuts');
-                },
-              };
-            },
+    const rejecting = startServer({
+      activityUpdates: async function* () {
+        yield {
+          activityUpdates: () => {
+            throw new Error('Unknown collection slug: argonuts');
           },
-        },
-      }),
+        };
+      },
     });
-    server = rejecting;
+    server = rejecting.server;
     const errors: unknown[] = [];
     client = new GondiStreamClient({
-      url: `ws://localhost:${rejecting.port}/graphql`,
+      url: rejecting.url,
       onError: (error) => errors.push(error),
     });
     client.onSale({ slugs: ['argonuts'] }, () => undefined);
@@ -305,7 +288,11 @@ describe('GondiStreamClient', () => {
 
     const port = started.server.port;
     server.stop(true);
-    server = startServer(port, started.queue, started.subscriptionArguments).server;
+    server = startServer({
+      port,
+      queue: started.queue,
+      subscriptionArguments: started.subscriptionArguments,
+    }).server;
     await waitFor(() => started.subscriptionArguments.length === 2, 10_000);
     started.queue.push(listingEvent('after-reconnect'));
 

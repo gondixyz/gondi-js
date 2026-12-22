@@ -1,3 +1,31 @@
+# New Features 0.71.0
+
+## Important
+
+Listings, sales and orders can be scoped by collection slug, as in `gondi.xyz/collections/<slug>`, instead of looking up the collection's id first. Existing calls keep working.
+
+## Table of Contents
+
+- [Filter by collection slug](#filter-by-collection-slug)
+
+## Filter by collection slug
+
+**Description:**
+
+- NEW: `StreamFilters.slugs`, for `GondiStreamClient.onListing` and `onSale` from `gondi/stream`, names collections by slug, alongside or instead of `collections`; a collection named either way matches. An unknown slug fails each attempt: the client reports it to `onError` and tries again every 30 seconds until you unsubscribe.
+- NEW: `gondi.orders({ slugs })` scopes the order read by collection slug, alone or combined with `collections`, `traits`, `nfts` or `makers`. A slug that names no collection fails the request.
+
+```ts
+stream.onSale({ slugs: ['chromie-squiggle-by-snowfro'] }, (sale) =>
+  console.log(sale.nft.url, sale.price),
+);
+const page = await gondi.orders({ slugs: ['chromie-squiggle-by-snowfro'] });
+```
+
+**Migration Steps:**
+
+- None.
+
 # New Features 0.70.0
 
 ## Important
