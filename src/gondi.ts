@@ -2674,10 +2674,16 @@ export class Gondi {
    * Sells `nft` into `order`, a Native or OpenSea bid. The Gondi API builds the
    * sale calldata for both marketplaces, so OpenSea bids need no client-side
    * OpenSea credentials and no approval beyond the collateral's.
+   *
+   * With `useFeeFreeTicket`, the sale spends one of the seller's Gondi Tickets. The sale itself
+   * still pays GONDI's fee, and GONDI pays that fee back to the seller with a weekly payout, after
+   * reviewing the sale. When the bid takes no ticket, the API refuses with
+   * `FEE_FREE_TICKET_NOT_USABLE` and nothing is sold.
    */
   async sellNft({
     order,
     nft,
+    useFeeFreeTicket = false,
   }: {
     order: {
       id: string;
@@ -2697,6 +2703,8 @@ export class Gondi {
       tokenId: bigint;
       collectionAddress: Address;
     };
+    /** Spend one of the seller's Gondi Tickets, so GONDI pays its fee back after the sale. */
+    useFeeFreeTicket?: boolean;
   }) {
     if (!isNative(order.marketPlace) && !isOpensea(order.marketPlace)) {
       throw new Error(`Sell not supported for marketplace ${order.marketPlace}`);
@@ -2706,6 +2714,7 @@ export class Gondi {
       orderId: Number(order.id),
       nftId: Number(nft.id),
       taker: this.wallet.account.address,
+      useFeeFreeTicket,
     });
 
     if (!saleCalldata || isEmptyCalldata(saleCalldata))
