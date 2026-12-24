@@ -1,0 +1,7 @@
+query tradeInAskReach($nftId: Int!, $amount: Float!) {
+  reach: tradeInAskReach(nftId: $nftId, amount: $amount) {
+    itemCount
+    holderCount
+    notifiedItemCount
+  }
+}

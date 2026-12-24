@@ -1,0 +1,19 @@
+query listTradeInMatches($owners: [Address!], $nftId: Int, $first: Int!, $after: String) {
+  result: listTradeInMatches(owners: $owners, nftId: $nftId, first: $first, after: $after) {
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+    edges {
+      node {
+        id
+        nft {
+          ...TradeInNftInfo
+        }
+        request {
+          ...TradeInRequestInfo
+        }
+      }
+    }
+  }
+}

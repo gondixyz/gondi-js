@@ -1,0 +1,10 @@
+fragment TradeInNftInfo on NFT {
+  id
+  tokenId
+  collection {
+    id
+    contractData {
+      contractAddress
+    }
+  }
+}

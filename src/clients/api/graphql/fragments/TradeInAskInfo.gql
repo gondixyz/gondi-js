@@ -1,0 +1,18 @@
+fragment TradeInAskInfo on TradeInAsk {
+  id
+  maker
+  nftId
+  nft {
+    ...TradeInNftInfo
+  }
+  collectionId
+  createdDate
+  expirationTime
+  status
+  amount {
+    ...CurrencyAmountInfo
+  }
+  fee {
+    ...CurrencyAmountInfo
+  }
+}

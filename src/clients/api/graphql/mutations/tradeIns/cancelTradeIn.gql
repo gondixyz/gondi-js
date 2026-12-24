@@ -1,0 +1,3 @@
+mutation cancelTradeIn($id: String!) {
+  cancelled: cancelTradeIn(id: $id)
+}

@@ -60,6 +60,10 @@ All contract wrappers extend `BaseContract`. Two critical patterns:
 - Generated types output to `src/generated/graphql/index.ts` — **never edit manually**
 - Schema saved to `src/generated/graphql/lending-schema.graphql`
 - After modifying `.gql` files, run `bun run gql:types` to regenerate
+- For fields the live API does not serve yet, `GONDI_API` (in `.env`) can name a schema file: the
+  committed `lending-schema.graphql` with only the new definitions appended (`extend type Query`
+  and the like). A whole unreleased server schema instead drags unrelated additions and removals
+  into the generated files.
 - Two-phase mutation pattern: `generate*Hash` (get hash to sign) → `save*` (persist signed data)
 
 Scalar mappings: `BigInt`→`bigint`, `Address`/`Hash`/`Hex`→viem types, `DateTime`→`Date`, `Int64`→`number` (loses precision beyond 2^53-1).
