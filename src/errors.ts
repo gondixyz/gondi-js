@@ -1,5 +1,7 @@
 import { Address } from 'viem';
 
+import type { NftStandard } from '@/model';
+
 /**
  * Thrown by `createUserVault` when the vault was minted but a deposit that follows it failed.
  * The vault and every deposit in `receipts` stay on-chain, so the caller resumes with `vaultId`
@@ -115,5 +117,30 @@ export class RelistOnOpenSeaError extends Error {
       return new RelistOnOpenSeaError({ reason: 'STALE_SIGNATURE', cause: error });
     }
     return error;
+  }
+}
+
+/**
+ * Thrown by `makeTradeInRequest`, `makeTradeInAsk` and `fillTradeIn` before the wallet signs or
+ * sends anything, when it has not approved the contract Seaport moves the trade's items through
+ * (`to`: a Seaport conduit, or Seaport itself). Each entry is the argument `approveNFTForAll` or
+ * `approveToken` takes; send them, wait for each with `waitTxInBlock`, then call again.
+ */
+export class TradeInApprovalError extends Error {
+  /** The NFT contracts to approve for all. */
+  nfts: { nftAddress: Address; standard: NftStandard; to: Address }[];
+  /** The currencies to approve, each for at least the `amount` the trade moves. */
+  tokens: { tokenAddress: Address; amount: bigint; to: Address }[];
+
+  constructor({ nfts, tokens }: Pick<TradeInApprovalError, 'nfts' | 'tokens'>) {
+    const contracts = [
+      ...nfts.map(({ nftAddress }) => nftAddress),
+      ...tokens.map(({ tokenAddress }) => tokenAddress),
+    ];
+    const operator = nfts[0]?.to ?? tokens[0]?.to;
+    super(`Approve ${contracts.join(', ')} to ${operator} before the trade`);
+    this.name = 'TradeInApprovalError';
+    this.nfts = nfts;
+    this.tokens = tokens;
   }
 }

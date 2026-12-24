@@ -1,3 +1,45 @@
+# New Features 0.76.0
+
+## Important
+
+The SDK can now publish, list, fill and cancel trades: public trades of NFTs for NFTs, with WETH on either side. Existing calls keep working.
+
+## Table of Contents
+
+- [Trades](#trades)
+
+## Trades
+
+**Description:**
+
+- NEW: `gondi.makeTradeInRequest(request)` publishes a request: the wallet gives some of its NFTs plus WETH for any one NFT of a collection, of some trait values or of a picked list, minus exclusions, plus WETH from the owner who fills it. `gondi.makeTradeInAsk(ask)` opens one of the wallet's NFTs to any other NFT of its collection plus WETH. Both check that the wallet approved what it gives to the contract Seaport moves it through, have the wallet sign the Seaport order once, and send it back with the fee it carries: the amount of its consideration item paid to GONDI's fee recipient, or 0 when it has none. `startTime` defaults to now and `currencyAddress` to WETH, the only currency a trade takes.
+- NEW: `gondi.fillTradeIn({ id, nftId })` fills a request or an ask with one of the wallet's NFTs it wants: the wallet gives that NFT, the WETH the trade asks for and GONDI's fee, fixed when the trade was published, and receives what the maker gives. Before sending, it checks that the transaction delivers to the wallet and that the wallet approved the NFT and the WETH. `waitTxInBlock()` resolves once Seaport fills the order.
+- NEW: `gondi.cancelTradeIn({ id })` cancels a trade off-chain, with no transaction. The API refuses that in a trade's first 10 minutes; `gondi.cancelTradeIn({ id, onChain: true })` cancels it on Seaport instead.
+- NEW: `gondi.tradeInRequests`, `gondi.tradeInAsks` and `gondi.tradeInMatches` list requests, asks, and the open requests that NFTs some owners hold (or one NFT) can fill, one page at a time. `gondi.tradeInReach` and `gondi.tradeInAskReach` count who a request or an ask would reach before it is published.
+- NEW: `TradeInApprovalError`, thrown before any signature or transaction when an approval is missing. Its `nfts` and `tokens` are the arguments `approveNFTForAll` and `approveToken` take.
+- NEW: the types `TradeInRequestInput`, `TradeInAskInput`, `TradeInTargetInput`, `TradeInRequest`, `TradeInAsk` and `TradeInMatch`, and the `TradeInStatus` enum.
+
+```typescript
+const request = { collectionId, giveNftIds: [nftId], amount: 0.1, expirationTime };
+try {
+  await gondi.makeTradeInRequest(request);
+} catch (error) {
+  if (!(error instanceof TradeInApprovalError)) throw error;
+  for (const nft of error.nfts) await(await gondi.approveNFTForAll(nft)).waitTxInBlock();
+  for (const token of error.tokens) await(await gondi.approveToken(token)).waitTxInBlock();
+  await gondi.makeTradeInRequest(request);
+}
+
+const { tradeInMatches } = await gondi.tradeInMatches({ owners: [gondi.account.address] });
+const [match] = tradeInMatches;
+const fill = await gondi.fillTradeIn({ id: match.request.id, nftId: Number(match.nft.id) });
+await fill.waitTxInBlock();
+```
+
+**Migration Steps:**
+
+- None.
+
 # New Features 0.75.0
 
 ## Important

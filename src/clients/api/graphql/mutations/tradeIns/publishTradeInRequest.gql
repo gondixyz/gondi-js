@@ -1,0 +1,16 @@
+mutation publishTradeInRequest($input: TradeInRequestInput!) {
+  result: publishTradeInRequest(input: $input) {
+    ... on TradeInRequest {
+      ...TradeInRequestInfo
+    }
+    ... on SignatureRequest {
+      key
+      typedData {
+        types
+        primaryType
+        domain
+        message
+      }
+    }
+  }
+}

@@ -1,0 +1,25 @@
+query listTradeInRequests(
+  $collectionId: Int
+  $makers: [Address!]
+  $statuses: [TradeInStatus!]
+  $first: Int!
+  $after: String
+) {
+  result: listTradeInRequests(
+    collectionId: $collectionId
+    makers: $makers
+    statuses: $statuses
+    first: $first
+    after: $after
+  ) {
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+    edges {
+      node {
+        ...TradeInRequestInfo
+      }
+    }
+  }
+}

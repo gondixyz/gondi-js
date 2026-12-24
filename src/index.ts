@@ -1,4 +1,9 @@
-export { CreateVaultError, FlaggedNftError, RelistOnOpenSeaError } from '@/errors';
+export {
+  CreateVaultError,
+  FlaggedNftError,
+  RelistOnOpenSeaError,
+  TradeInApprovalError,
+} from '@/errors';
 export type { RelistOnOpenSeaErrorReason } from '@/errors';
 export { Gondi } from '@/gondi';
 export {
@@ -15,6 +20,7 @@ export {
   OrderStatusType,
   MarketplaceEnum,
   TokenStandardType,
+  TradeInStatus,
 } from '@/generated/graphql';
 export type { OnStepChange, Punk721WrapState, WrappedPunkState } from '@/gondi';
 export type { CreditPurchaseInput, CreditPurchaseQuote } from '@/utils/creditPurchase';
@@ -29,7 +35,14 @@ export { FULFILLED, REJECTED } from '@/utils/promises';
 
 export type { BidWithLoanAcceptance, BidWithLoanInput } from '@/utils/bidWithLoan';
 export type { BuyWithLoanInput, BuyWithLoanQuote } from '@/utils/buyWithLoan';
-export type { LoanOfferPublicationInput } from '@/generated/graphql';
+export type { LoanOfferPublicationInput, TradeInTargetInput } from '@/generated/graphql';
+export type {
+  TradeInAsk,
+  TradeInAskInput,
+  TradeInMatch,
+  TradeInRequest,
+  TradeInRequestInput,
+} from '@/utils/tradeIns';
 
 export { SeaDrop } from '@/clients/contracts/SeaDrop';
 export { SeaDropCloneFactory } from '@/clients/contracts/SeaDropCloneFactory';

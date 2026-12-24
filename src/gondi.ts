@@ -61,6 +61,8 @@ import {
   SingleNftOrderInput,
   SingleNftSignedOfferInput,
   TokenStandardType,
+  TradeInStatus,
+  TradeInTargetInput,
 } from '@/generated/graphql';
 import * as model from '@/model';
 import { NftStandard } from '@/model';
@@ -104,6 +106,13 @@ import { max, mulDivUp } from '@/utils/number';
 import { assertHideableOrder, isNative, isOpensea } from '@/utils/orders';
 import { calculateProratedOriginationFee } from '@/utils/originationFee';
 import { areSameAddress } from '@/utils/string';
+import {
+  fillTradeIn,
+  signTradeIn,
+  TradeInAskInput,
+  TradeInRequestInput,
+  withTradeInDefaults,
+} from '@/utils/tradeIns';
 import { isDefined, OptionalNullable } from '@/utils/types';
 
 /** The most orders `cancelOrders` takes at once: the API's cancel calldata limit. */
@@ -810,6 +819,199 @@ export class Gondi {
       settled: ['Deal'],
     });
     return { ...response, ...dealInput };
+  }
+
+  /**
+   * Publishes a trade request, a public trade: the wallet gives the NFTs `giveNftIds` plus
+   * `amount` WETH for any one NFT of a set (a collection, NFTs carrying some traits, or picked
+   * NFTs, minus exclusions) plus `wantAmount` WETH from the owner who fills it, who also pays
+   * GONDI's fee. Any owner of a wanted NFT can fill it with `fillTradeIn` until it expires or the
+   * wallet cancels it with `cancelTradeIn`. `tradeInReach` counts who it would reach first.
+   *
+   * The API answers with the Seaport order to sign. The SDK checks that the order is the wallet's
+   * and that the wallet approved its NFTs and WETH to the contract Seaport moves them through, asks
+   * the wallet to sign, and sends the signature back with the fee the order carries: the amount of
+   * its consideration item paid to GONDI's fee recipient, or zero when it has none. The API checks
+   * those approvals and the WETH balance again before it saves the request.
+   *
+   * @throws {TradeInApprovalError} Before the wallet signs, when an approval is missing.
+   */
+  async makeTradeInRequest(request: TradeInRequestInput) {
+    return this.publishTradeIn(
+      (input) => this.apiClient.publishTradeInRequest(input),
+      withTradeInDefaults(this.wallet.chain, request),
+      'TradeInRequest',
+    );
+  }
+
+  /**
+   * Publishes a Trade Ask: the wallet opens its NFT `nftId` to any other NFT of its collection
+   * plus `amount` WETH from the owner who fills it, who also pays GONDI's fee. It replaces the
+   * wallet's open ask on the NFT, which the API refuses while that ask is too young to cancel
+   * off-chain (see `cancelTradeIn`). `tradeInAskReach` counts who it would reach first. Signed as
+   * `makeTradeInRequest` signs.
+   *
+   * @throws {TradeInApprovalError} Before the wallet signs, when an approval is missing.
+   */
+  async makeTradeInAsk(ask: TradeInAskInput) {
+    return this.publishTradeIn(
+      (input) => this.apiClient.publishTradeInAsk(input),
+      withTradeInDefaults(this.wallet.chain, ask),
+      'TradeInAsk',
+    );
+  }
+
+  /** Publishes a trade in the API's two calls, answering its signature request with `signTradeIn`. */
+  private async publishTradeIn<
+    Input extends object,
+    Response extends { __typename?: string },
+    Settled extends NonNullable<Response['__typename']>,
+  >(publish: (input: Input) => Promise<Response>, input: Input, settled: Settled) {
+    return this.negotiate({
+      publish,
+      input,
+      settled: [settled],
+      sign: async (request) => {
+        Object.assign(input, await signTradeIn(this, request));
+      },
+    });
+  }
+
+  /**
+   * Fills trade `id`, a request or an ask, with the wallet's NFT `nftId` (its GONDI id), one the
+   * trade wants: the wallet gives that NFT plus the trade's WETH amount and GONDI's fee, and
+   * receives what the maker gives. Find the requests the wallet's NFTs can fill with
+   * `tradeInMatches`.
+   *
+   * The API returns the Seaport calldata, signed by GONDI's zone for this wallet only. Before
+   * sending it, the SDK checks that it delivers to the wallet and that the wallet approved the NFT
+   * and the WETH it pays to the contract Seaport pulls them through.
+   *
+   * @returns The transaction; its `waitTxInBlock` resolves with the receipt once the trade fills.
+   * @throws {TradeInApprovalError} Before anything is sent, when an approval is missing.
+   */
+  async fillTradeIn(fill: { id: string; nftId: number }) {
+    return fillTradeIn(this, fill);
+  }
+
+  /**
+   * Cancels the wallet's open trade `id`, a request or an ask. By default off-chain, with no
+   * transaction: GONDI's zone stops signing fills of it, final once the last fill signature it
+   * issued expires, a few minutes at most. The API refuses that in the trade's first 10 minutes;
+   * pass `onChain: true` to cancel it on Seaport instead, final once the transaction is mined.
+   *
+   * @returns `transaction`, the on-chain cancel with its `waitTxInBlock`, or null off-chain.
+   */
+  async cancelTradeIn({ id, onChain = false }: { id: string; onChain?: boolean }) {
+    if (!onChain) {
+      await this.apiClient.cancelTradeIn(id);
+      return { transaction: null };
+    }
+    const { cancelCalldata } = await this.apiClient.getTradeInCancelCalldata({ id: Number(id) });
+    const transaction = await this.cancelOrder({
+      cancelCalldata,
+      marketPlaceAddress: getContracts(this.wallet.chain).Seaport,
+    });
+    return { transaction };
+  }
+
+  /**
+   * Who a trade request would reach before it is published: the `matchCount` NFTs it wants
+   * that someone other than the wallet holds, their `walletCount` owners, and `notifiedItemCount`,
+   * those of the NFTs whose top offer plus `wantAmount` is at most what the request gives (the
+   * wallet's NFTs at their top offers plus `amount`). Their owners are notified of the request.
+   */
+  async tradeInReach(target: TradeInTargetInput) {
+    return this.apiClient.tradeInReach(target);
+  }
+
+  /**
+   * Who a Trade Ask on the wallet's NFT `nftId`, asking `amount` WETH, would reach before it is
+   * published: the `itemCount` other NFTs of its collection that someone else holds, their
+   * `holderCount` owners, and the `notifiedItemCount` of those NFTs whose owners it notifies.
+   */
+  async tradeInAskReach({ nftId, amount }: { nftId: number; amount: number }) {
+    return this.apiClient.tradeInAskReach({ nftId, amount });
+  }
+
+  /**
+   * Lists trade requests, newest first, one page at a time: those wanting an NFT of
+   * `collectionId`, those `makers` sent, or both. Requests are public.
+   *
+   * @param props.statuses Defaults to every status.
+   * @param props.cursor The previous page's `cursor`; omit it for the first page.
+   */
+  async tradeInRequests({
+    collectionId,
+    makers,
+    statuses,
+    limit = 20,
+    cursor,
+  }: {
+    collectionId?: number;
+    makers?: Address[];
+    statuses?: TradeInStatus[];
+    limit?: number;
+    cursor?: string | null;
+  } = {}) {
+    return this.apiClient.listTradeInRequests({
+      collectionId,
+      makers,
+      statuses,
+      first: limit,
+      after: cursor,
+    });
+  }
+
+  /**
+   * Lists Trade Asks, newest first, one page at a time: those `makers` sent, those giving one of
+   * `nftIds`, or both. Asks are public. An NFT's open ask is the `OPEN` one among `nftIds: [id]`.
+   *
+   * @param props.statuses Defaults to every status.
+   * @param props.cursor The previous page's `cursor`; omit it for the first page.
+   */
+  async tradeInAsks({
+    makers,
+    nftIds,
+    statuses,
+    limit = 20,
+    cursor,
+  }: {
+    makers?: Address[];
+    nftIds?: number[];
+    statuses?: TradeInStatus[];
+    limit?: number;
+    cursor?: string | null;
+  } = {}) {
+    return this.apiClient.listTradeInAsks({
+      makers,
+      nftIds,
+      statuses,
+      first: limit,
+      after: cursor,
+    });
+  }
+
+  /**
+   * Lists the open trade requests that would take an NFT `owners` hold, or NFT `nftId`, one page
+   * at a time: one match per request and NFT, newest request first. Fill one with
+   * `fillTradeIn({ id: match.request.id, nftId: Number(match.nft.id) })`. The API needs `owners`
+   * or `nftId`.
+   *
+   * @param props.cursor The previous page's `cursor`; omit it for the first page.
+   */
+  async tradeInMatches({
+    owners,
+    nftId,
+    limit = 20,
+    cursor,
+  }: {
+    owners?: Address[];
+    nftId?: number;
+    limit?: number;
+    cursor?: string | null;
+  }) {
+    return this.apiClient.listTradeInMatches({ owners, nftId, first: limit, after: cursor });
   }
 
   async makeSellAndRepayOrder(sellAndRepayOrderInput: NftOrderInput) {

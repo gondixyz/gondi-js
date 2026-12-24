@@ -1,0 +1,25 @@
+query listTradeInAsks(
+  $makers: [Address!]
+  $nftIds: [Int!]
+  $statuses: [TradeInStatus!]
+  $first: Int!
+  $after: String
+) {
+  result: listTradeInAsks(
+    makers: $makers
+    nftIds: $nftIds
+    statuses: $statuses
+    first: $first
+    after: $after
+  ) {
+    pageInfo {
+      endCursor
+      hasNextPage
+    }
+    edges {
+      node {
+        ...TradeInAskInfo
+      }
+    }
+  }
+}

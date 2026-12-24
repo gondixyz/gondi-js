@@ -5926,6 +5926,11 @@ type Mutation {
   ): SellAndRepayOrderSignatureRequestExtraSeaportData!
 
   """
+  Opens the signed-in owner's NFT to trade-ins (an ask): any other NFT of its collection plus an amount. Like publishTradeInRequest, it may return a SignatureRequest: sign its typedData and call again with the same input, the signature in `signature` and the fee the signed order carries in `fee`. It replaces the owner's open trade-in on the NFT, refused while that one is too young to cancel off-chain.
+  """
+  publishTradeInAsk(input: TradeInAskInput!): TradeInAskSignatureRequest!
+
+  """
   Sends a trade-in request: the maker's NFTs plus an amount for any one NFT of a wanted set. Like publishDealOrder, it may return a SignatureRequest: sign its typedData and call again with the same input, the signature in `signature` and the fee the signed order carries in `fee`.
   """
   publishTradeInRequest(input: TradeInRequestInput!): TradeInRequestSignatureRequest!
@@ -6309,6 +6314,11 @@ type NFT implements Node {
   """
   tags: [Tag!]!
   tokenId: BigInt!
+
+  """
+  The NFT's open trade-in (its owner's ask, active and unexpired), if any.
+  """
+  tradeInAsk: TradeInAsk
   traits: [Trait!]!
   url: String
 
@@ -9624,6 +9634,17 @@ type Query {
   ): SourceLostSourceConnection!
 
   """
+  Owners' trade-ins (asks) sent by these makers or giving these NFTs, newest first. Asks are public.
+  """
+  listTradeInAsks(
+    after: String
+    first: Int!
+    makers: [Address!] = null
+    nftIds: [Int!] = null
+    statuses: [TradeInStatus!] = null
+  ): TradeInAskConnection!
+
+  """
   Open trade-in requests that would take an NFT these owners hold, or this NFT: one match per request and NFT, newest request first. Each NFT is one the request wants and does not exclude, that can be traded, and that its maker does not hold. Pass owners or nftId. Matches are public, as the requests and who holds what are.
   """
   listTradeInMatches(
@@ -9769,6 +9790,11 @@ type Query {
   The most valuable trade executed over a period, valued as `TopTrade` says; null when none was. Shared across visitors for a few minutes.
   """
   topTrade(period: CollectionVolumePeriod!): TopTrade
+
+  """
+  Who an owner's trade-in (an ask) on an NFT would reach before it is sent: the other NFTs of its collection that someone other than the signed-in maker holds, their owners, and how many of those NFTs it notifies at `amount`, what their owners would add.
+  """
+  tradeInAskReach(amount: Float!, nftId: Int!): TradeInAskReach!
 
   """
   Who a trade-in request would reach before it is sent: the NFTs it wants that someone other than the signed-in maker holds, their owners, and how many of those NFTs its offer beats.
@@ -11141,6 +11167,67 @@ type TradeAwaitingAnswer implements NeedsActionItem {
   """
   subjectId: String!
 }
+
+type TradeInAsk {
+  amount: CurrencyAmount!
+
+  """
+  The collection of the NFT, which it wants one of.
+  """
+  collectionId: Int!
+  createdDate: DateTime!
+  expirationTime: DateTime!
+  fee: CurrencyAmount!
+  id: String!
+  maker: Address!
+  nft: NFT!
+
+  """
+  The NFT the maker gives.
+  """
+  nftId: Int!
+  status: TradeInStatus!
+}
+
+type TradeInAskConnection {
+  edges: [TradeInAskEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type TradeInAskEdge {
+  cursor: String!
+  node: TradeInAsk!
+}
+
+input TradeInAskInput {
+  amount: Float!
+  currencyAddress: Address!
+  expirationTime: DateTime!
+  fee: BigInt = null
+  nftId: Int!
+  signature: Signature = null
+  startTime: BigInt!
+}
+
+type TradeInAskReach {
+  """
+  The distinct owners of those NFTs.
+  """
+  holderCount: Int!
+
+  """
+  The other NFTs of the collection that someone other than the maker holds and that can be traded.
+  """
+  itemCount: Int!
+
+  """
+  Those NFTs whose owners the ask notifies: the NFT's top offer plus the amount its owner would add is at most the asked NFT's estimated value (`NFT.valuation`), or its top offer without one.
+  """
+  notifiedItemCount: Int!
+}
+
+union TradeInAskSignatureRequest = SignatureRequest | TradeInAsk
 
 """
 One NFT an owner holds that an open trade-in request would take: the request wants it, does not exclude it, and the NFT can be traded.
