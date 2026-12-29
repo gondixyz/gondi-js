@@ -1,3 +1,24 @@
+# Bug Fixes 0.76.3
+
+## Important
+
+The SDK loads faster and, in a browser, downloads less when you give it your own `apiClient`. Existing calls keep working.
+
+## Table of Contents
+
+- [The API schema loads only when it is needed](#the-api-schema-loads-only-when-it-is-needed)
+
+## The API schema loads only when it is needed
+
+**Description:**
+
+- ENHANCEMENT: importing `gondi` no longer parses the API's whole GraphQL schema. Only the SDK's own API client reads it, so it now loads with that client's first request. An app that passes its own `apiClient` never loads it: importing the SDK takes about 70 ms less on a laptop, and a bundler leaves about 80 KB (gzip) of schema, and the parts of `graphql` that read it, in a separate file.
+- The main entry is no longer a single file: `dist/index.mjs` loads the schema's with `import()`. A bundler that follows `import()` needs no change.
+
+**Migration Steps:**
+
+- None.
+
 # Bug Fixes 0.76.2
 
 ## Important

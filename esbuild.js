@@ -27,7 +27,9 @@ const result = await build({
   ...shared,
   entryPoints: ['src/index.ts'],
   format: 'esm',
-  outfile: './dist/index.mjs',
+  splitting: true,
+  outdir: './dist',
+  outExtension: { '.js': '.mjs' },
 });
 
 await Promise.all(
