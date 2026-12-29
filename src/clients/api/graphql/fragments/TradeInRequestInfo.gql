@@ -1,0 +1,34 @@
+fragment TradeInRequestInfo on TradeInRequest {
+  id
+  maker
+  collectionId
+  createdDate
+  expirationTime
+  status
+  give {
+    ...TradeInNftInfo
+  }
+  amount {
+    ...CurrencyAmountInfo
+  }
+  giveValue {
+    ...CurrencyAmountInfo
+  }
+  wantTraits {
+    key
+    values
+  }
+  wantNfts {
+    ...TradeInNftInfo
+  }
+  excludedNftIds
+  wantAmount {
+    ...CurrencyAmountInfo
+  }
+  fee {
+    ...CurrencyAmountInfo
+  }
+  matchCount
+  walletCount
+  notifiedItemCount
+}
