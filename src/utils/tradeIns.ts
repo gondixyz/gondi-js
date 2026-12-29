@@ -132,15 +132,14 @@ const tradeInOrder = (typedData: TypedDataDefinition): TradeInOrder => {
 
 /**
  * The fee a trade's order charges the owner who fills it, which the API's second publish call
- * takes: the amount of its one consideration item paid to GONDI's fee recipient, the item whose
- * recipient is not the maker, or zero when it has none. An order whose fee is zero carries no fee
- * item, so its last item is then one the maker receives, never the fee.
+ * takes: what its consideration pays to GONDI's `feeRecipient`, or zero when it carries no fee
+ * item. Other items paid to someone other than the maker, such as creator royalties, are not
+ * GONDI's fee.
  */
-export const tradeInFee = (order: Pick<TradeInOrder, 'offerer' | 'consideration'>) => {
-  const fees = order.consideration.filter((item) => !areSameAddress(item.recipient, order.offerer));
-  if (fees.length > 1) throw new Error('The trade order pays more than one fee');
-  return fees[0]?.startAmount ?? 0n;
-};
+const tradeInFee = (consideration: TradeInOrder['consideration'], feeRecipient: Address) =>
+  consideration
+    .filter((item) => areSameAddress(item.recipient, feeRecipient))
+    .reduce((fee, item) => fee + item.startAmount, 0n);
 
 /**
  * The contract Seaport moves an order's items through, which their owner approves: the conduit
@@ -235,21 +234,25 @@ export const signTradeIn = async (
   if (request.key !== 'signature') throw new Error(`Unexpected signature request ${request.key}`);
   const typedData = request.typedData as TypedDataDefinition;
   const order = tradeInOrder(typedData);
-  const { Seaport } = getContracts(context.wallet.chain);
+  const { Seaport, FeeRecipient } = getContracts(context.wallet.chain);
   if (
     !areSameAddress(order.offerer, context.wallet.account.address) ||
     !areSameAddress(typedData.domain?.verifyingContract, Seaport)
   )
     throw new Error("The trade order to sign is not the wallet's Seaport order");
   await assertTradeInApprovals(context, order.offer, seaportOperator(order.conduitKey, Seaport));
-  return { signature: await context.wallet.signTypedData(typedData), fee: tradeInFee(order) };
+  return {
+    signature: await context.wallet.signTypedData(typedData),
+    fee: tradeInFee(order.consideration, FeeRecipient),
+  };
 };
 
 /**
  * Fills trade `id` with the wallet's NFT `nftId`. The API returns Seaport `fulfillAdvancedOrder`
  * calldata carrying GONDI's zone signature for this wallet; before sending it, the SDK checks that
  * it delivers the maker's items to the wallet and that the wallet approved what it pays (the NFT
- * and the WETH of the amount and fee) to the contract Seaport pulls them through.
+ * and the WETH of every consideration item: the amount, the fee and any creator royalty) to the
+ * contract Seaport pulls them through.
  *
  * IMPLEMENTATION NOTE: `fulfillAdvancedOrder(advancedOrder, criteriaResolvers,
  * fulfillerConduitKey, recipient)` pulls the order's consideration items from the caller through

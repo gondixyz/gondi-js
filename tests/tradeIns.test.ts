@@ -1,23 +1,24 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
-import { Address, encodeFunctionData, Hash, Hex, zeroAddress, zeroHash } from 'viem';
+import { Address, encodeFunctionData, Hash, Hex, zeroHash } from 'viem';
 import { mainnet } from 'viem/chains';
 
 import { stubGondi } from './utils/gondiStub';
 import { getContracts, getCurrencies } from '@/deploys';
 import { TradeInApprovalError } from '@/errors';
 import { seaportABI } from '@/generated/blockchain/seaport';
-import { seaportOperator, tradeInFee } from '@/utils/tradeIns';
+import { seaportOperator } from '@/utils/tradeIns';
 
 const SEAPORT = getContracts(mainnet).Seaport;
 const { WETH_ADDRESS: WETH } = getCurrencies(mainnet);
 const WALLET: Address = '0x0000000000000000000000000000000000000001';
 const MAKER: Address = '0x0000000000000000000000000000000000000002';
-const FEE_RECIPIENT: Address = '0x0000000000000000000000000000000000000003';
+const CREATOR: Address = '0x0000000000000000000000000000000000000003';
 const GIVEN_COLLECTION: Address = '0x0000000000000000000000000000000000000004';
 const WANTED_COLLECTION: Address = '0x0000000000000000000000000000000000000005';
 const ZONE: Address = '0x0000000000000000000000000000000000000006';
 const SIGNATURE: Hex = '0x1234';
 const FEE = 25n;
+const ROYALTY = 40n;
 const GIVEN_WETH = 500n;
 const WANTED_WETH = 100n;
 
@@ -25,6 +26,9 @@ const WANTED_WETH = 100n;
 const OPEN_SEA_CONDUIT_KEY: Hash =
   '0x0000007b02230091a7ed01230072f7006a004d60a8d4e71d599b8104250f0000';
 const OPEN_SEA_CONDUIT: Address = '0x1E0049783F008A0085193E00003D00cd54003c71';
+
+/** GONDI's fee recipient on Ethereum, which the API pays a trade's fee to. */
+const FEE_RECIPIENT: Address = '0x4169447a424ec645F8a24dCCFd8328f714Dd5562';
 
 const EXPIRATION_TIME = new Date('2030-01-01T00:00:00Z');
 
@@ -38,8 +42,19 @@ const wethPayment = (amount: bigint, recipient: Address) => ({
   recipient,
 });
 
-/** The order a trade request's maker signs: an NFT and WETH for any wanted NFT, WETH and the fee. */
-const requestOrder = ({ offerer = WALLET, fee = FEE }: { offerer?: Address; fee?: bigint }) => ({
+/**
+ * The order a trade request's maker signs: an NFT and WETH for any wanted NFT, WETH, a creator
+ * royalty when `royalty` is set, and the fee.
+ */
+const requestOrder = ({
+  offerer = WALLET,
+  fee = FEE,
+  royalty = 0n,
+}: {
+  offerer?: Address;
+  fee?: bigint;
+  royalty?: bigint;
+}) => ({
   offerer,
   zone: ZONE,
   offer: [
@@ -68,6 +83,7 @@ const requestOrder = ({ offerer = WALLET, fee = FEE }: { offerer?: Address; fee?
       recipient: offerer,
     },
     wethPayment(WANTED_WETH, offerer),
+    ...(royalty ? [wethPayment(royalty, CREATOR)] : []),
     ...(fee ? [wethPayment(fee, FEE_RECIPIENT)] : []),
   ],
   orderType: 2,
@@ -195,10 +211,25 @@ describe('makeTradeInRequest', () => {
     expect(inputs[1]).toEqual({ ...inputs[0], signature: SIGNATURE, fee: FEE });
   });
 
-  test('sends a zero fee when the order carries no fee item', async () => {
+  test('sends the fee paid to GONDI, not a creator royalty the order also pays', async () => {
     const inputs = answerWith(
       publishTradeInRequest,
-      signatureRequest(requestOrder({ fee: 0n })),
+      signatureRequest(requestOrder({ royalty: ROYALTY })),
+      PUBLISHED_REQUEST,
+    );
+
+    await gondi.makeTradeInRequest(REQUEST_INPUT);
+
+    expect(inputs[1].fee).toBe(FEE);
+  });
+
+  test.each([
+    ['without a royalty', 0n],
+    ['with a creator royalty', ROYALTY],
+  ])('sends a zero fee when the order carries no fee item, %s', async (_, royalty) => {
+    const inputs = answerWith(
+      publishTradeInRequest,
+      signatureRequest(requestOrder({ fee: 0n, royalty })),
       PUBLISHED_REQUEST,
     );
 
@@ -274,14 +305,18 @@ describe('makeTradeInAsk', () => {
   });
 });
 
-/** The `fulfillAdvancedOrder` calldata the API returns to fill a request. */
-const fillCalldata = ({ recipient = WALLET }: { recipient?: Address } = {}) =>
-  encodeFunctionData({
+/** The `fulfillAdvancedOrder` calldata the API returns to fill a request that pays a royalty. */
+const fillCalldata = ({ recipient = WALLET }: { recipient?: Address } = {}) => {
+  const order = requestOrder({ offerer: MAKER, royalty: ROYALTY });
+  return encodeFunctionData({
     abi: seaportABI,
     functionName: 'fulfillAdvancedOrder',
     args: [
       {
-        parameters: { ...requestOrder({ offerer: MAKER }), totalOriginalConsiderationItems: 3n },
+        parameters: {
+          ...order,
+          totalOriginalConsiderationItems: BigInt(order.consideration.length),
+        },
         numerator: 1n,
         denominator: 1n,
         signature: '0x12',
@@ -292,6 +327,7 @@ const fillCalldata = ({ recipient = WALLET }: { recipient?: Address } = {}) =>
       recipient,
     ],
   });
+};
 
 describe('fillTradeIn', () => {
   test('sends the API calldata to Seaport once the wallet approved what it pays', async () => {
@@ -308,7 +344,7 @@ describe('fillTradeIn', () => {
     });
     expect(isApprovedToken).toHaveBeenCalledWith({
       tokenAddress: WETH,
-      amount: WANTED_WETH + FEE,
+      amount: WANTED_WETH + ROYALTY + FEE,
       to: OPEN_SEA_CONDUIT,
     });
     expect(GenericContract).toHaveBeenCalledWith(SEAPORT);
@@ -398,20 +434,5 @@ describe('seaportOperator', () => {
 
   test("derives a conduit's address from its key", () => {
     expect(seaportOperator(OPEN_SEA_CONDUIT_KEY, SEAPORT)).toBe(OPEN_SEA_CONDUIT);
-  });
-});
-
-describe('tradeInFee', () => {
-  test('is the one item paid to someone other than the maker', () => {
-    const consideration = [wethPayment(WANTED_WETH, MAKER), wethPayment(FEE, FEE_RECIPIENT)];
-
-    expect(tradeInFee({ offerer: MAKER, consideration })).toBe(FEE);
-    expect(tradeInFee({ offerer: MAKER, consideration: consideration.slice(0, 1) })).toBe(0n);
-    expect(() =>
-      tradeInFee({
-        offerer: MAKER,
-        consideration: [...consideration, wethPayment(FEE, zeroAddress)],
-      }),
-    ).toThrow('more than one fee');
   });
 });

@@ -1,3 +1,24 @@
+# Bug Fixes 0.76.1
+
+## Important
+
+Publishing a trade sends GONDI's fee even when the trade's order also pays creator royalties. 0.76.0 refused such an order, and took a royalty for the fee when the order carried no fee. Existing calls keep working.
+
+## Table of Contents
+
+- [Trade fee with creator royalties](#trade-fee-with-creator-royalties)
+
+## Trade fee with creator royalties
+
+**Description:**
+
+- FIX: `gondi.makeTradeInRequest` and `gondi.makeTradeInAsk` send back as the fee what the signed order pays to GONDI's fee recipient, or 0 when it pays it nothing. Other items paid to someone other than the maker, such as creator royalties, are not the fee. 0.76.0 took the one item paid to someone other than the maker as the fee and threw `The trade order pays more than one fee` when there were several.
+- `gondi.fillTradeIn` already checked the approval of every WETH item the order asks of the wallet, creator royalties included.
+
+**Migration Steps:**
+
+- None.
+
 # New Features 0.76.0
 
 ## Important
