@@ -1,4 +1,6 @@
+import { ApolloClient, ApolloLink, InMemoryCache, Observable } from '@apollo/client/core/index.js';
 import { describe, expect, mock, test } from 'bun:test';
+import { zeroAddress } from 'viem';
 
 import { getSdkApollo } from '@/clients/api/sdk';
 
@@ -78,5 +80,36 @@ describe('getSdkApollo mutation steps', () => {
     const { listNft } = setup(async () => Promise.reject(mutationError), onStepChange as never);
 
     await expect(listNft()).rejects.toBe(mutationError);
+  });
+});
+
+/** Every calldata field the queries below read; Apollo keeps the ones each query selects. */
+const CALLDATA_ANSWER = {
+  saleCalldata: '0x01',
+  cancelCalldata: '0x01',
+  cancelOrdersCalldata: [
+    {
+      __typename: 'CancelAllOrdersCalldata',
+      calldata: '0x01',
+      marketPlaceAddress: zeroAddress,
+    },
+  ],
+};
+
+describe('getSdkApollo queries', () => {
+  test.each([
+    ['getSaleCalldata', { orderId: 1, nftId: 2, taker: zeroAddress }],
+    ['getTradeInSaleCalldata', { id: 1, nftId: 2, taker: zeroAddress }],
+    ['getTradeInCancelCalldata', { id: 1 }],
+    ['getCancelOrdersCalldata', { maker: zeroAddress, orderIds: [1] }],
+  ] as const)('%s asks the API on every call of a client that caches', async (name, variables) => {
+    const answer = mock(() => Observable.of({ data: CALLDATA_ANSWER }));
+    const client = new ApolloClient({ cache: new InMemoryCache(), link: new ApolloLink(answer) });
+    const request = getSdkApollo(client)[name] as (input: typeof variables) => Promise<unknown>;
+
+    await request(variables);
+    await request(variables);
+
+    expect(answer).toHaveBeenCalledTimes(2);
   });
 });

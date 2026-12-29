@@ -1,3 +1,23 @@
+# Bug Fixes 0.76.2
+
+## Important
+
+With your own `apiClient`, the SDK no longer answers a query from that client's cache. A retried `gondi.sellNft` could send sale calldata that had already expired. Existing calls keep working.
+
+## Table of Contents
+
+- [Queries skip the cache of your own client](#queries-skip-the-cache-of-your-own-client)
+
+## Queries skip the cache of your own client
+
+**Description:**
+
+- FIX: every query the SDK sends now uses the `no-cache` fetch policy, as its mutations and its default client already did. With an `apiClient` whose default is `cache-first` (Apollo's own default), `gondi.sellNft`, `gondi.fillTradeIn`, `gondi.cancelTradeIn` and `gondi.cancelOrders` could reuse the calldata of an earlier call. GONDI's authorization inside sale calldata lasts 5 minutes, so the reused one reverted with `SignatureExpired`.
+
+**Migration Steps:**
+
+- None. The SDK's queries no longer fill your client's cache either: query the API yourself for data you want cached.
+
 # Bug Fixes 0.76.1
 
 ## Important
