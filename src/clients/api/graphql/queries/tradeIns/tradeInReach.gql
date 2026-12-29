@@ -1,0 +1,7 @@
+query tradeInReach($input: TradeInTargetInput!) {
+  reach: tradeInReach(input: $input) {
+    matchCount
+    walletCount
+    notifiedItemCount
+  }
+}

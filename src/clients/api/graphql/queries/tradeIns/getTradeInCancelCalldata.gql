@@ -1,0 +1,3 @@
+query getTradeInCancelCalldata($id: Int64!) {
+  cancelCalldata: getOrderCancelCalldata(orderIdInt64: $id, model: TRADE_IN)
+}

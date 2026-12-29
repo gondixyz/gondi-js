@@ -4338,7 +4338,7 @@ export type LoansData = {
   minRemainingTime: Scalars['BigInt'];
 };
 
-/** This is the definition of a lost source. Lost sources are the lender/s that have lost a loan because of renegotiation or refinance.  */
+/** This is the definition of a lost source. Lost sources are the lender/s that have lost a loan because of renegotiation or refinance. */
 export type LostSource = Node & {
   __typename?: 'LostSource';
   accruedInterest: Scalars['BigInt'];
@@ -4757,7 +4757,7 @@ export type Mutation = {
   generateSingleNftOfferToBeSigned: SingleNftOffer;
   /** This is the first step of the trait loan offer flow: an offer any NFT carrying every one of the traits can borrow against. This step populates some fields of the offer, among them the validator holding the token ids that carry them now. `duration` must be a positive whole number of seconds that represents either a multiple of 30 days or one of the special values of 5, 15 or 45 days, and at most 3650 days; otherwise the call fails with INVALID_OFFER_DURATION_ERROR. Refer to gondi-js examples for more details. */
   generateTraitOfferToBeSigned: TraitOffer;
-  /** Hides all loan offers from a user for a given contract address.  */
+  /** Hides all loan offers from a user for a given contract address. */
   hideAllOffers: Array<Offer>;
   /** Hides a loan offer. */
   hideOffer: Offer;
@@ -4765,7 +4765,7 @@ export type Mutation = {
   hideOffers: Array<Offer>;
   /** Hides a trade bid. Listings can no longer be hidden: cancelling them on-chain is the only supported way to take one down, so an ask is rejected. */
   hideOrder: Order;
-  /** Hides a loan renegotiation offer.  */
+  /** Hides a loan renegotiation offer. */
   hideRenegotiation: Renegotiation;
   linkWalletAddress: LinkedWallets;
   markNotificationIdsAsRead?: Maybe<Scalars['Void']>;
@@ -4796,6 +4796,8 @@ export type Mutation = {
   publishOrderForTrait: TraitOrderSignatureRequest;
   /** Creates a sell and repay loan order. Sell and repay orders are orders to sell an NFT and use that money to repay a loan leaving the rest for the borrower. This method could return a SignatureRequest in __typename in which case you have to use this method again with the same input but you have to sign the 'typedData' response attribute and store it in the 'key' response attribute. You will have to do this process two times since multiple signatures are required. You should receive an SellAndRepayOrder if everything went well. Refer to gondi-js examples for more details Platform fees are added to the fees array if not present.on how to sign it and pay the order. */
   publishSellAndRepayOrder: SellAndRepayOrderSignatureRequestExtraSeaportData;
+  /** Opens the signed-in owner's NFT to trade-ins (an ask): any other NFT of its collection plus an amount. Like publishTradeInRequest, it may return a SignatureRequest: sign its typedData and call again with the same input, the signature in `signature` and the fee the signed order carries in `fee`. It replaces the owner's open trade-in on the NFT, refused while that one is too young to cancel off-chain. */
+  publishTradeInAsk: TradeInAskSignatureRequest;
   /** Sends a trade-in request: the maker's NFTs plus an amount for any one NFT of a wanted set. Like publishDealOrder, it may return a SignatureRequest: sign its typedData and call again with the same input, the signature in `signature` and the fee the signed order carries in `fee`. */
   publishTradeInRequest: TradeInRequestSignatureRequest;
   /** Count one open of a published gallery. Opens by the gallery's own account and of drafts are not counted; returns whether it counted. */
@@ -4863,7 +4865,7 @@ export type Mutation = {
   showOffer: Offer;
   /** Unhides a trade bid. Listings can no longer be hidden, so an ask is rejected: one hidden before that change stays hidden and is cancelled on-chain rather than brought back. */
   showOrder: Order;
-  /** Unhides a loan renegotiation offer.  */
+  /** Unhides a loan renegotiation offer. */
   showRenegotiation: Renegotiation;
   signInWithEthereum: Scalars['String'];
   /** Starts proving the caller's X account: returns the x.com page to send them to. X sends them back to the configured redirect URI with `code` and `state` for completeTwitterVerification. */
@@ -5126,6 +5128,10 @@ export type MutationPublishOrderForTraitArgs = {
 
 export type MutationPublishSellAndRepayOrderArgs = {
   orderInput: NftOrderInput;
+};
+
+export type MutationPublishTradeInAskArgs = {
+  input: TradeInAskInput;
 };
 
 export type MutationPublishTradeInRequestArgs = {
@@ -5439,6 +5445,8 @@ export type Nft = Node & {
   /** The curated tags the item carries: its own, its edition's and its collection's, such as Genesis on an artist's first mint. */
   tags: Array<Tag>;
   tokenId: Scalars['BigInt'];
+  /** The NFT's open trade-in (its owner's ask, active and unexpired), if any. */
+  tradeInAsk?: Maybe<TradeInAsk>;
   traits: Array<Trait>;
   url?: Maybe<Scalars['String']>;
   /** Estimated value; null when nothing in the market prices the item (no family floor or bid, no item bid, no sale). */
@@ -6990,7 +6998,7 @@ export type Query = {
   getCancelOrdersCalldata: Array<CancelAllOrdersCalldata>;
   /** Get some general loan stats about the activities for a collection. */
   getCollectionActivitiesCount: CollectionEventsCountByDayAndCurrency;
-  /** Get a collection by its slug. Slugs are unique identifiers for collections.  */
+  /** Get a collection by its slug. Slugs are unique identifiers for collections. */
   getCollectionBySlug?: Maybe<Collection>;
   /** Highest active bid targeting a single collection whose trait constraint is satisfied by the supplied trait IDs. Considers single-trait bids whose trait is in the input, multi-trait bids whose trait set is contained in the input, collection-level bids, and native set bids covering every NFT that carries all the input traits. Returns null when traitIds is empty or no matching bid exists. */
   getCollectionHighestBidMatchingTraits?: Maybe<Order>;
@@ -7204,6 +7212,8 @@ export type Query = {
   listSitemapNfts: SitemapNftConnection;
   /** List all sources. Sources are the lender/s of a loan. Lost sources on the other hand are the lender/s that have lost a loan because of renegotiation or refinance. When a renegotiation or refinance happens, the sources compromised turn into lost sources and new sources appear. */
   listSources: SourceLostSourceConnection;
+  /** Owners' trade-ins (asks) sent by these makers or giving these NFTs, newest first. Asks are public. */
+  listTradeInAsks: TradeInAskConnection;
   /** Open trade-in requests that would take an NFT these owners hold, or this NFT: one match per request and NFT, newest request first. Each NFT is one the request wants and does not exclude, that can be traded, and that its maker does not hold. Pass owners or nftId. Matches are public, as the requests and who holds what are. */
   listTradeInMatches: TradeInMatchConnection;
   /** Trade-in requests wanting an NFT of a collection, or sent by these makers, newest first. Requests are public. */
@@ -7243,6 +7253,8 @@ export type Query = {
   telegramConnection?: Maybe<TelegramConnection>;
   /** The most valuable trade executed over a period, valued as `TopTrade` says; null when none was. Shared across visitors for a few minutes. */
   topTrade?: Maybe<TopTrade>;
+  /** Who an owner's trade-in (an ask) on an NFT would reach before it is sent: the other NFTs of its collection that someone other than the signed-in maker holds, their owners, and how many of those NFTs it notifies at `amount`, what their owners would add. */
+  tradeInAskReach: TradeInAskReach;
   /** Who a trade-in request would reach before it is sent: the NFTs it wants that someone other than the signed-in maker holds, their owners, and how many of those NFTs its offer beats. */
   tradeInReach: TradeInReach;
   /** The key a browser subscribes to this server's push messages with, as the `applicationServerKey` of `PushManager.subscribe()`. Null when the server has none configured. */
@@ -8419,6 +8431,15 @@ export type QueryListSourcesArgs = {
 };
 
 /** Query for the lending module */
+export type QueryListTradeInAsksArgs = {
+  after?: InputMaybe<Scalars['String']>;
+  first: Scalars['Int'];
+  makers?: InputMaybe<Array<Scalars['Address']>>;
+  nftIds?: InputMaybe<Array<Scalars['Int']>>;
+  statuses?: InputMaybe<Array<TradeInStatus>>;
+};
+
+/** Query for the lending module */
 export type QueryListTradeInMatchesArgs = {
   after?: InputMaybe<Scalars['String']>;
   first: Scalars['Int'];
@@ -8532,6 +8553,12 @@ export type QueryPreviewRenegotiationCompetitionArgs = {
 /** Query for the lending module */
 export type QueryTopTradeArgs = {
   period: CollectionVolumePeriod;
+};
+
+/** Query for the lending module */
+export type QueryTradeInAskReachArgs = {
+  amount: Scalars['Float'];
+  nftId: Scalars['Int'];
 };
 
 /** Query for the lending module */
@@ -9788,6 +9815,57 @@ export type TradeAwaitingAnswer = NeedsActionItem & {
   subjectId: Scalars['String'];
 };
 
+export type TradeInAsk = {
+  __typename?: 'TradeInAsk';
+  amount: CurrencyAmount;
+  /** The collection of the NFT, which it wants one of. */
+  collectionId: Scalars['Int'];
+  createdDate: Scalars['DateTime'];
+  expirationTime: Scalars['DateTime'];
+  fee: CurrencyAmount;
+  id: Scalars['String'];
+  maker: Scalars['Address'];
+  nft: Nft;
+  /** The NFT the maker gives. */
+  nftId: Scalars['Int'];
+  status: TradeInStatus;
+};
+
+export type TradeInAskConnection = {
+  __typename?: 'TradeInAskConnection';
+  edges: Array<TradeInAskEdge>;
+  pageInfo: PageInfo;
+  totalCount: Scalars['Int'];
+};
+
+export type TradeInAskEdge = {
+  __typename?: 'TradeInAskEdge';
+  cursor: Scalars['String'];
+  node: TradeInAsk;
+};
+
+export type TradeInAskInput = {
+  amount: Scalars['Float'];
+  currencyAddress: Scalars['Address'];
+  expirationTime: Scalars['DateTime'];
+  fee?: InputMaybe<Scalars['BigInt']>;
+  nftId: Scalars['Int'];
+  signature?: InputMaybe<Scalars['Signature']>;
+  startTime: Scalars['BigInt'];
+};
+
+export type TradeInAskReach = {
+  __typename?: 'TradeInAskReach';
+  /** The distinct owners of those NFTs. */
+  holderCount: Scalars['Int'];
+  /** The other NFTs of the collection that someone other than the maker holds and that can be traded. */
+  itemCount: Scalars['Int'];
+  /** Those NFTs whose owners the ask notifies: the NFT's top offer plus the amount its owner would add is at most the asked NFT's estimated value (`NFT.valuation`), or its top offer without one. */
+  notifiedItemCount: Scalars['Int'];
+};
+
+export type TradeInAskSignatureRequest = SignatureRequest | TradeInAsk;
+
 /** One NFT an owner holds that an open trade-in request would take: the request wants it, does not exclude it, and the NFT can be traded. */
 export type TradeInMatch = {
   __typename?: 'TradeInMatch';
@@ -10893,6 +10971,103 @@ export type StreamNftInfoFragment = {
   } | null;
 };
 
+export type TradeInAskInfoFragment = {
+  __typename?: 'TradeInAsk';
+  id: string;
+  maker: Address;
+  nftId: number;
+  collectionId: number;
+  createdDate: Date;
+  expirationTime: Date;
+  status: TradeInStatus;
+  nft: {
+    __typename?: 'NFT';
+    id: string;
+    tokenId: bigint;
+    collection?: {
+      __typename?: 'Collection';
+      id: string;
+      contractData: { __typename?: 'ContractData'; contractAddress: Address };
+    } | null;
+  };
+  amount: {
+    __typename?: 'CurrencyAmount';
+    amount: number;
+    currency: { __typename?: 'Currency'; address: Address; decimals: number };
+  };
+  fee: {
+    __typename?: 'CurrencyAmount';
+    amount: number;
+    currency: { __typename?: 'Currency'; address: Address; decimals: number };
+  };
+};
+
+export type TradeInNftInfoFragment = {
+  __typename?: 'NFT';
+  id: string;
+  tokenId: bigint;
+  collection?: {
+    __typename?: 'Collection';
+    id: string;
+    contractData: { __typename?: 'ContractData'; contractAddress: Address };
+  } | null;
+};
+
+export type TradeInRequestInfoFragment = {
+  __typename?: 'TradeInRequest';
+  id: string;
+  maker: Address;
+  collectionId: number;
+  createdDate: Date;
+  expirationTime: Date;
+  status: TradeInStatus;
+  excludedNftIds: Array<number>;
+  matchCount: number;
+  walletCount: number;
+  notifiedItemCount: number;
+  give: Array<{
+    __typename?: 'NFT';
+    id: string;
+    tokenId: bigint;
+    collection?: {
+      __typename?: 'Collection';
+      id: string;
+      contractData: { __typename?: 'ContractData'; contractAddress: Address };
+    } | null;
+  }>;
+  amount: {
+    __typename?: 'CurrencyAmount';
+    amount: number;
+    currency: { __typename?: 'Currency'; address: Address; decimals: number };
+  };
+  giveValue: {
+    __typename?: 'CurrencyAmount';
+    amount: number;
+    currency: { __typename?: 'Currency'; address: Address; decimals: number };
+  };
+  wantTraits: Array<{ __typename?: 'TradeInTrait'; key: string; values: Array<string> }>;
+  wantNfts: Array<{
+    __typename?: 'NFT';
+    id: string;
+    tokenId: bigint;
+    collection?: {
+      __typename?: 'Collection';
+      id: string;
+      contractData: { __typename?: 'ContractData'; contractAddress: Address };
+    } | null;
+  }>;
+  wantAmount?: {
+    __typename?: 'CurrencyAmount';
+    amount: number;
+    currency: { __typename?: 'Currency'; address: Address; decimals: number };
+  } | null;
+  fee: {
+    __typename?: 'CurrencyAmount';
+    amount: number;
+    currency: { __typename?: 'Currency'; address: Address; decimals: number };
+  };
+};
+
 export type ListNftMutationVariables = Exact<{
   nftId: Scalars['Int'];
 }>;
@@ -11514,6 +11689,136 @@ export type UnhideRenegotiationOfferMutationVariables = Exact<{
 export type UnhideRenegotiationOfferMutation = {
   __typename?: 'Mutation';
   showRenegotiation: { __typename?: 'Renegotiation'; id: string };
+};
+
+export type CancelTradeInMutationVariables = Exact<{
+  id: Scalars['String'];
+}>;
+
+export type CancelTradeInMutation = { __typename?: 'Mutation'; cancelled: boolean };
+
+export type PublishTradeInAskMutationVariables = Exact<{
+  input: TradeInAskInput;
+}>;
+
+export type PublishTradeInAskMutation = {
+  __typename?: 'Mutation';
+  result:
+    | {
+        __typename?: 'SignatureRequest';
+        key: string;
+        typedData: {
+          __typename?: 'TypedData';
+          types: object;
+          primaryType: string;
+          domain: object;
+          message: object;
+        };
+      }
+    | {
+        __typename?: 'TradeInAsk';
+        id: string;
+        maker: Address;
+        nftId: number;
+        collectionId: number;
+        createdDate: Date;
+        expirationTime: Date;
+        status: TradeInStatus;
+        nft: {
+          __typename?: 'NFT';
+          id: string;
+          tokenId: bigint;
+          collection?: {
+            __typename?: 'Collection';
+            id: string;
+            contractData: { __typename?: 'ContractData'; contractAddress: Address };
+          } | null;
+        };
+        amount: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        };
+        fee: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        };
+      };
+};
+
+export type PublishTradeInRequestMutationVariables = Exact<{
+  input: TradeInRequestInput;
+}>;
+
+export type PublishTradeInRequestMutation = {
+  __typename?: 'Mutation';
+  result:
+    | {
+        __typename?: 'SignatureRequest';
+        key: string;
+        typedData: {
+          __typename?: 'TypedData';
+          types: object;
+          primaryType: string;
+          domain: object;
+          message: object;
+        };
+      }
+    | {
+        __typename?: 'TradeInRequest';
+        id: string;
+        maker: Address;
+        collectionId: number;
+        createdDate: Date;
+        expirationTime: Date;
+        status: TradeInStatus;
+        excludedNftIds: Array<number>;
+        matchCount: number;
+        walletCount: number;
+        notifiedItemCount: number;
+        give: Array<{
+          __typename?: 'NFT';
+          id: string;
+          tokenId: bigint;
+          collection?: {
+            __typename?: 'Collection';
+            id: string;
+            contractData: { __typename?: 'ContractData'; contractAddress: Address };
+          } | null;
+        }>;
+        amount: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        };
+        giveValue: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        };
+        wantTraits: Array<{ __typename?: 'TradeInTrait'; key: string; values: Array<string> }>;
+        wantNfts: Array<{
+          __typename?: 'NFT';
+          id: string;
+          tokenId: bigint;
+          collection?: {
+            __typename?: 'Collection';
+            id: string;
+            contractData: { __typename?: 'ContractData'; contractAddress: Address };
+          } | null;
+        }>;
+        wantAmount?: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        } | null;
+        fee: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        };
+      };
 };
 
 export type CollectionsQueryVariables = Exact<{
@@ -12797,6 +13102,257 @@ export type PreviewRenegotiationCompetitionQuery = {
       maximumEaprNumerator: bigint;
       maximumEaprDenominator: bigint;
     }>;
+  };
+};
+
+export type GetTradeInCancelCalldataQueryVariables = Exact<{
+  id: Scalars['Int64'];
+}>;
+
+export type GetTradeInCancelCalldataQuery = { __typename?: 'Query'; cancelCalldata: Hex };
+
+export type GetTradeInSaleCalldataQueryVariables = Exact<{
+  id: Scalars['Int64'];
+  nftId: Scalars['Int'];
+  taker: Scalars['Address'];
+}>;
+
+export type GetTradeInSaleCalldataQuery = { __typename?: 'Query'; saleCalldata: Hex };
+
+export type ListTradeInAsksQueryVariables = Exact<{
+  makers?: InputMaybe<Array<Scalars['Address']> | Scalars['Address']>;
+  nftIds?: InputMaybe<Array<Scalars['Int']> | Scalars['Int']>;
+  statuses?: InputMaybe<Array<TradeInStatus> | TradeInStatus>;
+  first: Scalars['Int'];
+  after?: InputMaybe<Scalars['String']>;
+}>;
+
+export type ListTradeInAsksQuery = {
+  __typename?: 'Query';
+  result: {
+    __typename?: 'TradeInAskConnection';
+    pageInfo: { __typename?: 'PageInfo'; endCursor?: string | null; hasNextPage: boolean };
+    edges: Array<{
+      __typename?: 'TradeInAskEdge';
+      node: {
+        __typename?: 'TradeInAsk';
+        id: string;
+        maker: Address;
+        nftId: number;
+        collectionId: number;
+        createdDate: Date;
+        expirationTime: Date;
+        status: TradeInStatus;
+        nft: {
+          __typename?: 'NFT';
+          id: string;
+          tokenId: bigint;
+          collection?: {
+            __typename?: 'Collection';
+            id: string;
+            contractData: { __typename?: 'ContractData'; contractAddress: Address };
+          } | null;
+        };
+        amount: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        };
+        fee: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        };
+      };
+    }>;
+  };
+};
+
+export type ListTradeInMatchesQueryVariables = Exact<{
+  owners?: InputMaybe<Array<Scalars['Address']> | Scalars['Address']>;
+  nftId?: InputMaybe<Scalars['Int']>;
+  first: Scalars['Int'];
+  after?: InputMaybe<Scalars['String']>;
+}>;
+
+export type ListTradeInMatchesQuery = {
+  __typename?: 'Query';
+  result: {
+    __typename?: 'TradeInMatchConnection';
+    pageInfo: { __typename?: 'PageInfo'; endCursor?: string | null; hasNextPage: boolean };
+    edges: Array<{
+      __typename?: 'TradeInMatchEdge';
+      node: {
+        __typename?: 'TradeInMatch';
+        id: string;
+        nft: {
+          __typename?: 'NFT';
+          id: string;
+          tokenId: bigint;
+          collection?: {
+            __typename?: 'Collection';
+            id: string;
+            contractData: { __typename?: 'ContractData'; contractAddress: Address };
+          } | null;
+        };
+        request: {
+          __typename?: 'TradeInRequest';
+          id: string;
+          maker: Address;
+          collectionId: number;
+          createdDate: Date;
+          expirationTime: Date;
+          status: TradeInStatus;
+          excludedNftIds: Array<number>;
+          matchCount: number;
+          walletCount: number;
+          notifiedItemCount: number;
+          give: Array<{
+            __typename?: 'NFT';
+            id: string;
+            tokenId: bigint;
+            collection?: {
+              __typename?: 'Collection';
+              id: string;
+              contractData: { __typename?: 'ContractData'; contractAddress: Address };
+            } | null;
+          }>;
+          amount: {
+            __typename?: 'CurrencyAmount';
+            amount: number;
+            currency: { __typename?: 'Currency'; address: Address; decimals: number };
+          };
+          giveValue: {
+            __typename?: 'CurrencyAmount';
+            amount: number;
+            currency: { __typename?: 'Currency'; address: Address; decimals: number };
+          };
+          wantTraits: Array<{ __typename?: 'TradeInTrait'; key: string; values: Array<string> }>;
+          wantNfts: Array<{
+            __typename?: 'NFT';
+            id: string;
+            tokenId: bigint;
+            collection?: {
+              __typename?: 'Collection';
+              id: string;
+              contractData: { __typename?: 'ContractData'; contractAddress: Address };
+            } | null;
+          }>;
+          wantAmount?: {
+            __typename?: 'CurrencyAmount';
+            amount: number;
+            currency: { __typename?: 'Currency'; address: Address; decimals: number };
+          } | null;
+          fee: {
+            __typename?: 'CurrencyAmount';
+            amount: number;
+            currency: { __typename?: 'Currency'; address: Address; decimals: number };
+          };
+        };
+      };
+    }>;
+  };
+};
+
+export type ListTradeInRequestsQueryVariables = Exact<{
+  collectionId?: InputMaybe<Scalars['Int']>;
+  makers?: InputMaybe<Array<Scalars['Address']> | Scalars['Address']>;
+  statuses?: InputMaybe<Array<TradeInStatus> | TradeInStatus>;
+  first: Scalars['Int'];
+  after?: InputMaybe<Scalars['String']>;
+}>;
+
+export type ListTradeInRequestsQuery = {
+  __typename?: 'Query';
+  result: {
+    __typename?: 'TradeInRequestConnection';
+    pageInfo: { __typename?: 'PageInfo'; endCursor?: string | null; hasNextPage: boolean };
+    edges: Array<{
+      __typename?: 'TradeInRequestEdge';
+      node: {
+        __typename?: 'TradeInRequest';
+        id: string;
+        maker: Address;
+        collectionId: number;
+        createdDate: Date;
+        expirationTime: Date;
+        status: TradeInStatus;
+        excludedNftIds: Array<number>;
+        matchCount: number;
+        walletCount: number;
+        notifiedItemCount: number;
+        give: Array<{
+          __typename?: 'NFT';
+          id: string;
+          tokenId: bigint;
+          collection?: {
+            __typename?: 'Collection';
+            id: string;
+            contractData: { __typename?: 'ContractData'; contractAddress: Address };
+          } | null;
+        }>;
+        amount: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        };
+        giveValue: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        };
+        wantTraits: Array<{ __typename?: 'TradeInTrait'; key: string; values: Array<string> }>;
+        wantNfts: Array<{
+          __typename?: 'NFT';
+          id: string;
+          tokenId: bigint;
+          collection?: {
+            __typename?: 'Collection';
+            id: string;
+            contractData: { __typename?: 'ContractData'; contractAddress: Address };
+          } | null;
+        }>;
+        wantAmount?: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        } | null;
+        fee: {
+          __typename?: 'CurrencyAmount';
+          amount: number;
+          currency: { __typename?: 'Currency'; address: Address; decimals: number };
+        };
+      };
+    }>;
+  };
+};
+
+export type TradeInAskReachQueryVariables = Exact<{
+  nftId: Scalars['Int'];
+  amount: Scalars['Float'];
+}>;
+
+export type TradeInAskReachQuery = {
+  __typename?: 'Query';
+  reach: {
+    __typename?: 'TradeInAskReach';
+    itemCount: number;
+    holderCount: number;
+    notifiedItemCount: number;
+  };
+};
+
+export type TradeInReachQueryVariables = Exact<{
+  input: TradeInTargetInput;
+}>;
+
+export type TradeInReachQuery = {
+  __typename?: 'Query';
+  reach: {
+    __typename?: 'TradeInReach';
+    matchCount: number;
+    walletCount: number;
+    notifiedItemCount: number;
   };
 };
 
@@ -17874,6 +18430,7 @@ export type MutationKeySpecifier = (
   | 'publishOrderForNftSet'
   | 'publishOrderForTrait'
   | 'publishSellAndRepayOrder'
+  | 'publishTradeInAsk'
   | 'publishTradeInRequest'
   | 'recordGalleryVisit'
   | 'recordImportShortLinkOpen'
@@ -17985,6 +18542,7 @@ export type MutationFieldPolicy = {
   publishOrderForNftSet?: FieldPolicy<any> | FieldReadFunction<any>;
   publishOrderForTrait?: FieldPolicy<any> | FieldReadFunction<any>;
   publishSellAndRepayOrder?: FieldPolicy<any> | FieldReadFunction<any>;
+  publishTradeInAsk?: FieldPolicy<any> | FieldReadFunction<any>;
   publishTradeInRequest?: FieldPolicy<any> | FieldReadFunction<any>;
   recordGalleryVisit?: FieldPolicy<any> | FieldReadFunction<any>;
   recordImportShortLinkOpen?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -18087,6 +18645,7 @@ export type NFTKeySpecifier = (
   | 'statistics'
   | 'tags'
   | 'tokenId'
+  | 'tradeInAsk'
   | 'traits'
   | 'url'
   | 'valuation'
@@ -18147,6 +18706,7 @@ export type NFTFieldPolicy = {
   statistics?: FieldPolicy<any> | FieldReadFunction<any>;
   tags?: FieldPolicy<any> | FieldReadFunction<any>;
   tokenId?: FieldPolicy<any> | FieldReadFunction<any>;
+  tradeInAsk?: FieldPolicy<any> | FieldReadFunction<any>;
   traits?: FieldPolicy<any> | FieldReadFunction<any>;
   url?: FieldPolicy<any> | FieldReadFunction<any>;
   valuation?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -19538,6 +20098,7 @@ export type QueryKeySpecifier = (
   | 'listSimilarCollectorsTo'
   | 'listSitemapNfts'
   | 'listSources'
+  | 'listTradeInAsks'
   | 'listTradeInMatches'
   | 'listTradeInRequests'
   | 'listUsers'
@@ -19559,6 +20120,7 @@ export type QueryKeySpecifier = (
   | 'previewRenegotiationCompetition'
   | 'telegramConnection'
   | 'topTrade'
+  | 'tradeInAskReach'
   | 'tradeInReach'
   | 'webPushPublicKey'
   | 'welcome'
@@ -19713,6 +20275,7 @@ export type QueryFieldPolicy = {
   listSimilarCollectorsTo?: FieldPolicy<any> | FieldReadFunction<any>;
   listSitemapNfts?: FieldPolicy<any> | FieldReadFunction<any>;
   listSources?: FieldPolicy<any> | FieldReadFunction<any>;
+  listTradeInAsks?: FieldPolicy<any> | FieldReadFunction<any>;
   listTradeInMatches?: FieldPolicy<any> | FieldReadFunction<any>;
   listTradeInRequests?: FieldPolicy<any> | FieldReadFunction<any>;
   listUsers?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -19734,6 +20297,7 @@ export type QueryFieldPolicy = {
   previewRenegotiationCompetition?: FieldPolicy<any> | FieldReadFunction<any>;
   telegramConnection?: FieldPolicy<any> | FieldReadFunction<any>;
   topTrade?: FieldPolicy<any> | FieldReadFunction<any>;
+  tradeInAskReach?: FieldPolicy<any> | FieldReadFunction<any>;
   tradeInReach?: FieldPolicy<any> | FieldReadFunction<any>;
   webPushPublicKey?: FieldPolicy<any> | FieldReadFunction<any>;
   welcome?: FieldPolicy<any> | FieldReadFunction<any>;
@@ -21105,6 +21669,58 @@ export type TradeAwaitingAnswerFieldPolicy = {
   deal?: FieldPolicy<any> | FieldReadFunction<any>;
   kind?: FieldPolicy<any> | FieldReadFunction<any>;
   subjectId?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInAskKeySpecifier = (
+  | 'amount'
+  | 'collectionId'
+  | 'createdDate'
+  | 'expirationTime'
+  | 'fee'
+  | 'id'
+  | 'maker'
+  | 'nft'
+  | 'nftId'
+  | 'status'
+  | TradeInAskKeySpecifier
+)[];
+export type TradeInAskFieldPolicy = {
+  amount?: FieldPolicy<any> | FieldReadFunction<any>;
+  collectionId?: FieldPolicy<any> | FieldReadFunction<any>;
+  createdDate?: FieldPolicy<any> | FieldReadFunction<any>;
+  expirationTime?: FieldPolicy<any> | FieldReadFunction<any>;
+  fee?: FieldPolicy<any> | FieldReadFunction<any>;
+  id?: FieldPolicy<any> | FieldReadFunction<any>;
+  maker?: FieldPolicy<any> | FieldReadFunction<any>;
+  nft?: FieldPolicy<any> | FieldReadFunction<any>;
+  nftId?: FieldPolicy<any> | FieldReadFunction<any>;
+  status?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInAskConnectionKeySpecifier = (
+  | 'edges'
+  | 'pageInfo'
+  | 'totalCount'
+  | TradeInAskConnectionKeySpecifier
+)[];
+export type TradeInAskConnectionFieldPolicy = {
+  edges?: FieldPolicy<any> | FieldReadFunction<any>;
+  pageInfo?: FieldPolicy<any> | FieldReadFunction<any>;
+  totalCount?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInAskEdgeKeySpecifier = ('cursor' | 'node' | TradeInAskEdgeKeySpecifier)[];
+export type TradeInAskEdgeFieldPolicy = {
+  cursor?: FieldPolicy<any> | FieldReadFunction<any>;
+  node?: FieldPolicy<any> | FieldReadFunction<any>;
+};
+export type TradeInAskReachKeySpecifier = (
+  | 'holderCount'
+  | 'itemCount'
+  | 'notifiedItemCount'
+  | TradeInAskReachKeySpecifier
+)[];
+export type TradeInAskReachFieldPolicy = {
+  holderCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  itemCount?: FieldPolicy<any> | FieldReadFunction<any>;
+  notifiedItemCount?: FieldPolicy<any> | FieldReadFunction<any>;
 };
 export type TradeInMatchKeySpecifier = ('id' | 'nft' | 'request' | TradeInMatchKeySpecifier)[];
 export type TradeInMatchFieldPolicy = {
@@ -24171,6 +24787,28 @@ export type StrictTypedTypePolicies = {
       | (() => undefined | TradeAwaitingAnswerKeySpecifier);
     fields?: TradeAwaitingAnswerFieldPolicy;
   };
+  TradeInAsk?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | TradeInAskKeySpecifier | (() => undefined | TradeInAskKeySpecifier);
+    fields?: TradeInAskFieldPolicy;
+  };
+  TradeInAskConnection?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | TradeInAskConnectionKeySpecifier
+      | (() => undefined | TradeInAskConnectionKeySpecifier);
+    fields?: TradeInAskConnectionFieldPolicy;
+  };
+  TradeInAskEdge?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?: false | TradeInAskEdgeKeySpecifier | (() => undefined | TradeInAskEdgeKeySpecifier);
+    fields?: TradeInAskEdgeFieldPolicy;
+  };
+  TradeInAskReach?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
+    keyFields?:
+      | false
+      | TradeInAskReachKeySpecifier
+      | (() => undefined | TradeInAskReachKeySpecifier);
+    fields?: TradeInAskReachFieldPolicy;
+  };
   TradeInMatch?: Omit<TypePolicy, 'fields' | 'keyFields'> & {
     keyFields?: false | TradeInMatchKeySpecifier | (() => undefined | TradeInMatchKeySpecifier);
     fields?: TradeInMatchFieldPolicy;
@@ -24488,21 +25126,6 @@ export type StrictTypedTypePolicies = {
   };
 };
 export type TypedTypePolicies = StrictTypedTypePolicies & TypePolicies;
-export const CurrencyInfoFragmentDoc = gql`
-  fragment CurrencyInfo on Currency {
-    address
-    decimals
-  }
-`;
-export const CurrencyAmountInfoFragmentDoc = gql`
-  fragment CurrencyAmountInfo on CurrencyAmount {
-    amount
-    currency {
-      ...CurrencyInfo
-    }
-  }
-  ${CurrencyInfoFragmentDoc}
-`;
 export const MarketOrderInfoFragmentDoc = gql`
   fragment MarketOrderInfo on Order {
     __typename
@@ -24570,6 +25193,93 @@ export const StreamNftInfoFragmentDoc = gql`
       }
     }
   }
+`;
+export const TradeInNftInfoFragmentDoc = gql`
+  fragment TradeInNftInfo on NFT {
+    id
+    tokenId
+    collection {
+      id
+      contractData {
+        contractAddress
+      }
+    }
+  }
+`;
+export const CurrencyInfoFragmentDoc = gql`
+  fragment CurrencyInfo on Currency {
+    address
+    decimals
+  }
+`;
+export const CurrencyAmountInfoFragmentDoc = gql`
+  fragment CurrencyAmountInfo on CurrencyAmount {
+    amount
+    currency {
+      ...CurrencyInfo
+    }
+  }
+  ${CurrencyInfoFragmentDoc}
+`;
+export const TradeInAskInfoFragmentDoc = gql`
+  fragment TradeInAskInfo on TradeInAsk {
+    id
+    maker
+    nftId
+    nft {
+      ...TradeInNftInfo
+    }
+    collectionId
+    createdDate
+    expirationTime
+    status
+    amount {
+      ...CurrencyAmountInfo
+    }
+    fee {
+      ...CurrencyAmountInfo
+    }
+  }
+  ${TradeInNftInfoFragmentDoc}
+  ${CurrencyAmountInfoFragmentDoc}
+`;
+export const TradeInRequestInfoFragmentDoc = gql`
+  fragment TradeInRequestInfo on TradeInRequest {
+    id
+    maker
+    collectionId
+    createdDate
+    expirationTime
+    status
+    give {
+      ...TradeInNftInfo
+    }
+    amount {
+      ...CurrencyAmountInfo
+    }
+    giveValue {
+      ...CurrencyAmountInfo
+    }
+    wantTraits {
+      key
+      values
+    }
+    wantNfts {
+      ...TradeInNftInfo
+    }
+    excludedNftIds
+    wantAmount {
+      ...CurrencyAmountInfo
+    }
+    fee {
+      ...CurrencyAmountInfo
+    }
+    matchCount
+    walletCount
+    notifiedItemCount
+  }
+  ${TradeInNftInfoFragmentDoc}
+  ${CurrencyAmountInfoFragmentDoc}
 `;
 export const ListNftDocument = gql`
   mutation listNft($nftId: Int!) {
@@ -25060,6 +25770,49 @@ export const UnhideRenegotiationOfferDocument = gql`
       id
     }
   }
+`;
+export const CancelTradeInDocument = gql`
+  mutation cancelTradeIn($id: String!) {
+    cancelled: cancelTradeIn(id: $id)
+  }
+`;
+export const PublishTradeInAskDocument = gql`
+  mutation publishTradeInAsk($input: TradeInAskInput!) {
+    result: publishTradeInAsk(input: $input) {
+      ... on TradeInAsk {
+        ...TradeInAskInfo
+      }
+      ... on SignatureRequest {
+        key
+        typedData {
+          types
+          primaryType
+          domain
+          message
+        }
+      }
+    }
+  }
+  ${TradeInAskInfoFragmentDoc}
+`;
+export const PublishTradeInRequestDocument = gql`
+  mutation publishTradeInRequest($input: TradeInRequestInput!) {
+    result: publishTradeInRequest(input: $input) {
+      ... on TradeInRequest {
+        ...TradeInRequestInfo
+      }
+      ... on SignatureRequest {
+        key
+        typedData {
+          types
+          primaryType
+          domain
+          message
+        }
+      }
+    }
+  }
+  ${TradeInRequestInfoFragmentDoc}
 `;
 export const CollectionsDocument = gql`
   query collections(
@@ -25751,6 +26504,118 @@ export const PreviewRenegotiationCompetitionDocument = gql`
     }
   }
 `;
+export const GetTradeInCancelCalldataDocument = gql`
+  query getTradeInCancelCalldata($id: Int64!) {
+    cancelCalldata: getOrderCancelCalldata(orderIdInt64: $id, model: TRADE_IN)
+  }
+`;
+export const GetTradeInSaleCalldataDocument = gql`
+  query getTradeInSaleCalldata($id: Int64!, $nftId: Int!, $taker: Address!) {
+    saleCalldata: getOrderSaleCalldata(
+      orderIdInt64: $id
+      nftId: $nftId
+      taker: $taker
+      model: TRADE_IN
+    )
+  }
+`;
+export const ListTradeInAsksDocument = gql`
+  query listTradeInAsks(
+    $makers: [Address!]
+    $nftIds: [Int!]
+    $statuses: [TradeInStatus!]
+    $first: Int!
+    $after: String
+  ) {
+    result: listTradeInAsks(
+      makers: $makers
+      nftIds: $nftIds
+      statuses: $statuses
+      first: $first
+      after: $after
+    ) {
+      pageInfo {
+        endCursor
+        hasNextPage
+      }
+      edges {
+        node {
+          ...TradeInAskInfo
+        }
+      }
+    }
+  }
+  ${TradeInAskInfoFragmentDoc}
+`;
+export const ListTradeInMatchesDocument = gql`
+  query listTradeInMatches($owners: [Address!], $nftId: Int, $first: Int!, $after: String) {
+    result: listTradeInMatches(owners: $owners, nftId: $nftId, first: $first, after: $after) {
+      pageInfo {
+        endCursor
+        hasNextPage
+      }
+      edges {
+        node {
+          id
+          nft {
+            ...TradeInNftInfo
+          }
+          request {
+            ...TradeInRequestInfo
+          }
+        }
+      }
+    }
+  }
+  ${TradeInNftInfoFragmentDoc}
+  ${TradeInRequestInfoFragmentDoc}
+`;
+export const ListTradeInRequestsDocument = gql`
+  query listTradeInRequests(
+    $collectionId: Int
+    $makers: [Address!]
+    $statuses: [TradeInStatus!]
+    $first: Int!
+    $after: String
+  ) {
+    result: listTradeInRequests(
+      collectionId: $collectionId
+      makers: $makers
+      statuses: $statuses
+      first: $first
+      after: $after
+    ) {
+      pageInfo {
+        endCursor
+        hasNextPage
+      }
+      edges {
+        node {
+          ...TradeInRequestInfo
+        }
+      }
+    }
+  }
+  ${TradeInRequestInfoFragmentDoc}
+`;
+export const TradeInAskReachDocument = gql`
+  query tradeInAskReach($nftId: Int!, $amount: Float!) {
+    reach: tradeInAskReach(nftId: $nftId, amount: $amount) {
+      itemCount
+      holderCount
+      notifiedItemCount
+    }
+  }
+`;
+export const TradeInReachDocument = gql`
+  query tradeInReach($input: TradeInTargetInput!) {
+    reach: tradeInReach(input: $input) {
+      matchCount
+      walletCount
+      notifiedItemCount
+    }
+  }
+`;
 export const ActivityListingsDocument = gql`
   subscription activityListings(
     $marketplaces: [MarketPlaceType!]
@@ -26189,6 +27054,36 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
         options,
       ) as Promise<UnhideRenegotiationOfferMutation>;
     },
+    cancelTradeIn(
+      variables: CancelTradeInMutationVariables,
+      options?: C,
+    ): Promise<CancelTradeInMutation> {
+      return requester<CancelTradeInMutation, CancelTradeInMutationVariables>(
+        CancelTradeInDocument,
+        variables,
+        options,
+      ) as Promise<CancelTradeInMutation>;
+    },
+    publishTradeInAsk(
+      variables: PublishTradeInAskMutationVariables,
+      options?: C,
+    ): Promise<PublishTradeInAskMutation> {
+      return requester<PublishTradeInAskMutation, PublishTradeInAskMutationVariables>(
+        PublishTradeInAskDocument,
+        variables,
+        options,
+      ) as Promise<PublishTradeInAskMutation>;
+    },
+    publishTradeInRequest(
+      variables: PublishTradeInRequestMutationVariables,
+      options?: C,
+    ): Promise<PublishTradeInRequestMutation> {
+      return requester<PublishTradeInRequestMutation, PublishTradeInRequestMutationVariables>(
+        PublishTradeInRequestDocument,
+        variables,
+        options,
+      ) as Promise<PublishTradeInRequestMutation>;
+    },
     collections(variables: CollectionsQueryVariables, options?: C): Promise<CollectionsQuery> {
       return requester<CollectionsQuery, CollectionsQueryVariables>(
         CollectionsDocument,
@@ -26405,6 +27300,73 @@ export function getSdk<C, E>(requester: Requester<C, E>) {
         variables,
         options,
       ) as Promise<PreviewRenegotiationCompetitionQuery>;
+    },
+    getTradeInCancelCalldata(
+      variables: GetTradeInCancelCalldataQueryVariables,
+      options?: C,
+    ): Promise<GetTradeInCancelCalldataQuery> {
+      return requester<GetTradeInCancelCalldataQuery, GetTradeInCancelCalldataQueryVariables>(
+        GetTradeInCancelCalldataDocument,
+        variables,
+        options,
+      ) as Promise<GetTradeInCancelCalldataQuery>;
+    },
+    getTradeInSaleCalldata(
+      variables: GetTradeInSaleCalldataQueryVariables,
+      options?: C,
+    ): Promise<GetTradeInSaleCalldataQuery> {
+      return requester<GetTradeInSaleCalldataQuery, GetTradeInSaleCalldataQueryVariables>(
+        GetTradeInSaleCalldataDocument,
+        variables,
+        options,
+      ) as Promise<GetTradeInSaleCalldataQuery>;
+    },
+    listTradeInAsks(
+      variables: ListTradeInAsksQueryVariables,
+      options?: C,
+    ): Promise<ListTradeInAsksQuery> {
+      return requester<ListTradeInAsksQuery, ListTradeInAsksQueryVariables>(
+        ListTradeInAsksDocument,
+        variables,
+        options,
+      ) as Promise<ListTradeInAsksQuery>;
+    },
+    listTradeInMatches(
+      variables: ListTradeInMatchesQueryVariables,
+      options?: C,
+    ): Promise<ListTradeInMatchesQuery> {
+      return requester<ListTradeInMatchesQuery, ListTradeInMatchesQueryVariables>(
+        ListTradeInMatchesDocument,
+        variables,
+        options,
+      ) as Promise<ListTradeInMatchesQuery>;
+    },
+    listTradeInRequests(
+      variables: ListTradeInRequestsQueryVariables,
+      options?: C,
+    ): Promise<ListTradeInRequestsQuery> {
+      return requester<ListTradeInRequestsQuery, ListTradeInRequestsQueryVariables>(
+        ListTradeInRequestsDocument,
+        variables,
+        options,
+      ) as Promise<ListTradeInRequestsQuery>;
+    },
+    tradeInAskReach(
+      variables: TradeInAskReachQueryVariables,
+      options?: C,
+    ): Promise<TradeInAskReachQuery> {
+      return requester<TradeInAskReachQuery, TradeInAskReachQueryVariables>(
+        TradeInAskReachDocument,
+        variables,
+        options,
+      ) as Promise<TradeInAskReachQuery>;
+    },
+    tradeInReach(variables: TradeInReachQueryVariables, options?: C): Promise<TradeInReachQuery> {
+      return requester<TradeInReachQuery, TradeInReachQueryVariables>(
+        TradeInReachDocument,
+        variables,
+        options,
+      ) as Promise<TradeInReachQuery>;
     },
     activityListings(
       variables?: ActivityListingsSubscriptionVariables,

@@ -1,0 +1,8 @@
+query getTradeInSaleCalldata($id: Int64!, $nftId: Int!, $taker: Address!) {
+  saleCalldata: getOrderSaleCalldata(
+    orderIdInt64: $id
+    nftId: $nftId
+    taker: $taker
+    model: TRADE_IN
+  )
+}

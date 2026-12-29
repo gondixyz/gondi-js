@@ -17,6 +17,9 @@ import {
   ListOffersQueryVariables,
   ListOpenSeaListingResultsQueryVariables,
   ListOrdersQueryVariables,
+  ListTradeInAsksQueryVariables,
+  ListTradeInMatchesQueryVariables,
+  ListTradeInRequestsQueryVariables,
   LoanOfferPublicationInput,
   NftOrderInput,
   NftSetOrderInput,
@@ -26,6 +29,10 @@ import {
   SingleNftOfferInput,
   SingleNftOrderInput,
   SingleNftSignedOfferInput,
+  TradeInAskInput,
+  TradeInAskReachQueryVariables,
+  TradeInRequestInput,
+  TradeInTargetInput,
   TraitOrderInput,
   TraitSignedOfferInput,
 } from '@/generated/graphql';
@@ -99,6 +106,8 @@ export class Api {
   cancelTradeOrders;
   getCancelOrdersCalldata;
   collectionStepsById;
+  getTradeInSaleCalldata;
+  getTradeInCancelCalldata;
 
   constructor({ apiClient, apiKey, wallet, onStepChange }: Props) {
     const gqlClient = apiClient ?? apolloClient(wallet, apiKey);
@@ -129,6 +138,8 @@ export class Api {
     this.cancelTradeOrders = this.api.cancelTradeOrders;
     this.getCancelOrdersCalldata = this.api.getCancelOrdersCalldata;
     this.collectionStepsById = this.api.collectionStepsById;
+    this.getTradeInSaleCalldata = this.api.getTradeInSaleCalldata;
+    this.getTradeInCancelCalldata = this.api.getTradeInCancelCalldata;
   }
 
   /** Check competition before asking the wallet to sign; saving rechecks atomically. */
@@ -196,6 +207,62 @@ export class Api {
   async publishDeal(dealInput: DealInput) {
     const response = await this.api.publishDeal({ dealInput });
     return response.result;
+  }
+
+  async publishTradeInRequest(input: TradeInRequestInput) {
+    const response = await this.api.publishTradeInRequest({ input });
+    return response.result;
+  }
+
+  async publishTradeInAsk(input: TradeInAskInput) {
+    const response = await this.api.publishTradeInAsk({ input });
+    return response.result;
+  }
+
+  /** Whether the API cancelled the trade off-chain; it throws rather than answer `false`. */
+  async cancelTradeIn(id: string) {
+    const { cancelled } = await this.api.cancelTradeIn({ id });
+    return cancelled;
+  }
+
+  async tradeInReach(input: TradeInTargetInput) {
+    const response = await this.api.tradeInReach({ input });
+    return response.reach;
+  }
+
+  async tradeInAskReach(variables: TradeInAskReachQueryVariables) {
+    const response = await this.api.tradeInAskReach(variables);
+    return response.reach;
+  }
+
+  async listTradeInRequests(variables: ListTradeInRequestsQueryVariables) {
+    const {
+      result: { edges, pageInfo },
+    } = await this.api.listTradeInRequests(variables);
+    return {
+      ...mapPageInfo(pageInfo),
+      tradeInRequests: edges.map((edge) => edge.node),
+    };
+  }
+
+  async listTradeInAsks(variables: ListTradeInAsksQueryVariables) {
+    const {
+      result: { edges, pageInfo },
+    } = await this.api.listTradeInAsks(variables);
+    return {
+      ...mapPageInfo(pageInfo),
+      tradeInAsks: edges.map((edge) => edge.node),
+    };
+  }
+
+  async listTradeInMatches(variables: ListTradeInMatchesQueryVariables) {
+    const {
+      result: { edges, pageInfo },
+    } = await this.api.listTradeInMatches(variables);
+    return {
+      ...mapPageInfo(pageInfo),
+      tradeInMatches: edges.map((edge) => edge.node),
+    };
   }
 
   async publishSellAndRepayOrder(orderInput: NftOrderInput) {
