@@ -92,4 +92,36 @@ describe('API negotiation', () => {
       expect(publish.mock.calls.length).toBe(1);
     });
   }
+
+  describe('makeDeal checkOrder', () => {
+    const DEAL = { __typename: 'Deal', id: '1' };
+
+    test('gets the order before the wallet signs that same order', async () => {
+      publish.mockResolvedValueOnce(SIGNATURE_REQUEST).mockResolvedValueOnce(DEAL);
+      const checkOrder = mock(() => expect(signTypedData).not.toHaveBeenCalled());
+
+      const deal = await gondi.makeDeal({} as never, { checkOrder });
+
+      expect(deal).toMatchObject({ id: '1', signature: '0x12' });
+      expect(checkOrder.mock.calls as unknown[]).toEqual([[SIGNATURE_REQUEST.typedData]]);
+      expect(signTypedData.mock.calls as unknown[]).toEqual([[SIGNATURE_REQUEST.typedData]]);
+    });
+
+    for (const [kind, checkOrder] of Object.entries({
+      throws: () => {
+        throw new Error('Not the agreed order');
+      },
+      rejects: async () => {
+        throw new Error('Not the agreed order');
+      },
+    }))
+      test(`signs and publishes nothing when it ${kind}`, async () => {
+        publish.mockResolvedValue(SIGNATURE_REQUEST);
+
+        await expect(gondi.makeDeal({} as never, { checkOrder })).rejects.toThrow(
+          'Not the agreed order',
+        );
+        expect([publish.mock.calls.length, signTypedData.mock.calls.length]).toEqual([1, 0]);
+      });
+  });
 });

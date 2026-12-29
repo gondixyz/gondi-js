@@ -770,9 +770,10 @@ export class Gondi {
    * Publishes `input` until the API answers with one of the `settled` types, answering each step
    * it asks for in between: `onExtraSeaportData` copies refreshed marketplace data into the input,
    * and `sign` answers a signature request, by default writing the wallet's signature of the typed
-   * data into the input field the request names. A step asked for twice, unless its key is
-   * `repeatable`, or a response that is neither settled nor a step the caller answers, throws
-   * instead of publishing again.
+   * data into the input field the request names. `beforeSign` gets that typed data first, and
+   * nothing is signed or published after it throws or rejects. A step asked for twice, unless its
+   * key is `repeatable`, or a response that is neither settled nor a step the caller answers,
+   * throws instead of publishing again.
    */
   private async negotiate<
     Input extends object,
@@ -784,6 +785,7 @@ export class Gondi {
     settled,
     onExtraSeaportData,
     repeatable = [],
+    beforeSign,
     sign = async (request) => {
       const signature = await this.wallet.signTypedData(request.typedData as TypedDataDefinition);
       Object.assign(input, { [request.key]: signature });
@@ -794,6 +796,7 @@ export class Gondi {
     settled: readonly Settled[];
     onExtraSeaportData?: (response: WithTypename<Response, 'ExtraSeaportData'>) => void;
     repeatable?: readonly (keyof Input & string)[];
+    beforeSign?: (typedData: TypedDataDefinition) => void | Promise<void>;
     sign?: (request: SignatureRequest<Response>) => Promise<void>;
   }): Promise<WithTypename<Response, Settled>> {
     const answer = negotiationSteps();
@@ -805,6 +808,7 @@ export class Gondi {
       } else if (hasTypename(response, ['SignatureRequest'])) {
         const request = response as SignatureRequest<Response>;
         if (!(repeatable as readonly string[]).includes(request.key)) answer(request.key);
+        await beforeSign?.(request.typedData as TypedDataDefinition);
         await sign(request);
       } else throw unexpectedNegotiationResponse(response);
       response = await publish(input);
@@ -812,11 +816,24 @@ export class Gondi {
     return response;
   }
 
-  async makeDeal(dealInput: DealInput) {
+  /**
+   * Publishes a deal, a private trade offered to one wallet: the maker's NFTs and tokens for the
+   * taker's. The API answers with the Seaport order to sign, and the wallet's signature publishes
+   * it.
+   *
+   * @param options.checkOrder - Gets the EIP-712 typed data of that order just before the wallet
+   * signs it. Throw, or reject, when it is not the order you meant to sign: the wallet is then not
+   * asked, nothing is published, and `makeDeal` rejects with that error.
+   */
+  async makeDeal(
+    dealInput: DealInput,
+    { checkOrder }: { checkOrder?: (typedData: TypedDataDefinition) => void | Promise<void> } = {},
+  ) {
     const response = await this.negotiate({
       publish: (input) => this.apiClient.publishDeal(input),
       input: dealInput,
       settled: ['Deal'],
+      beforeSign: checkOrder,
     });
     return { ...response, ...dealInput };
   }
