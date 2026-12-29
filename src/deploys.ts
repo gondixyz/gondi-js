@@ -54,6 +54,8 @@ interface Contracts {
   WrappedPunks: Address;
   SeaDrop: Address;
   SeaDropCloneFactory: Address;
+  /** The address GONDI's API pays GONDI's fees to, such as the fee item of a trade's order. */
+  FeeRecipient: Address;
 }
 
 interface ApiKeys {
@@ -80,6 +82,9 @@ const ensureAddress = (value: string | undefined): Address | null => {
  */
 const SEA_DROP: Address = '0x00005EA00Ac477B1030CE78506496e8C2dE24bf5';
 const SEA_DROP_CLONE_FACTORY: Address = '0x008EbCCaE39d001200c3003c3225ce0A00690066';
+
+/** GONDI's fee recipient on Ethereum, which anvil shares as a fork of mainnet. */
+const ETHEREUM_FEE_RECIPIENT: Address = '0x4169447a424ec645F8a24dCCFd8328f714Dd5562';
 
 export const MSL_V5_TX_HASH =
   '0xb6dfcbc1661d0c0bced9591d06e964f97d41a35984704ffe61f8e062e43919c8' as Hash;
@@ -170,6 +175,7 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
     SeaDrop: ensureAddress(process.env.GONDI_SEA_DROP) ?? SEA_DROP,
     SeaDropCloneFactory:
       ensureAddress(process.env.GONDI_SEA_DROP_CLONE_FACTORY) ?? SEA_DROP_CLONE_FACTORY,
+    FeeRecipient: ensureAddress(process.env.GONDI_FEE_RECIPIENT) ?? ETHEREUM_FEE_RECIPIENT,
   },
   [mainnet.id]: {
     PositionMigrator: '0xDCd85fEe491De4B1fc11CbC0Ba0e78537732f5b8',
@@ -210,6 +216,7 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
     WrappedPunks: '0xb7f7f6c52f2e2fdb1963eab30438024864c313f6',
     SeaDrop: SEA_DROP,
     SeaDropCloneFactory: SEA_DROP_CLONE_FACTORY,
+    FeeRecipient: ETHEREUM_FEE_RECIPIENT,
   },
   [hyperliquid.id]: {
     PositionMigrator: zeroAddress,
@@ -250,6 +257,7 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
     WrappedPunks: zeroAddress,
     SeaDrop: zeroAddress,
     SeaDropCloneFactory: zeroAddress,
+    FeeRecipient: '0xBc0b9C63dC0581278d4b554AF56858298BF2a9eC',
   },
   [robinhood.id]: {
     PositionMigrator: zeroAddress,
@@ -290,6 +298,7 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
     WrappedPunks: zeroAddress,
     SeaDrop: zeroAddress,
     SeaDropCloneFactory: zeroAddress,
+    FeeRecipient: '0xf9b6B3dD83f2d046Ef028CBB2c5E91B33aaf2cd3',
   },
   // Sepolia has no GONDI deployment: it is listed for SeaDrop, which artist drops are tried on.
   [sepolia.id]: {
@@ -331,6 +340,7 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
     WrappedPunks: zeroAddress,
     SeaDrop: SEA_DROP,
     SeaDropCloneFactory: SEA_DROP_CLONE_FACTORY,
+    FeeRecipient: zeroAddress,
   },
 });
 

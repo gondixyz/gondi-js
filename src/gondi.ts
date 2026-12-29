@@ -879,9 +879,9 @@ export class Gondi {
 
   /**
    * Fills trade `id`, a request or an ask, with the wallet's NFT `nftId` (its GONDI id), one the
-   * trade wants: the wallet gives that NFT plus the trade's WETH amount and GONDI's fee, and
-   * receives what the maker gives. Find the requests the wallet's NFTs can fill with
-   * `tradeInMatches`.
+   * trade wants: the wallet gives that NFT plus the trade's WETH amount, GONDI's fee and any
+   * creator royalty the order carries, and receives what the maker gives. Find the requests the
+   * wallet's NFTs can fill with `tradeInMatches`.
    *
    * The API returns the Seaport calldata, signed by GONDI's zone for this wallet only. Before
    * sending it, the SDK checks that it delivers to the wallet and that the wallet approved the NFT
