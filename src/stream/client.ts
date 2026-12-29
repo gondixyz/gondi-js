@@ -57,11 +57,13 @@ interface ClosableSocket {
 }
 
 /**
- * Streams GONDI activity over a websocket: one callback per new listing or sale, with reconnects
- * handled. Events that happen while the socket is down are not replayed.
+ * Streams GONDI activity over a websocket: one callback per new listing, offer or sale, and per
+ * change to a native order, with reconnects handled. Events that happen while the socket is down
+ * are not replayed.
  *
- * IMPLEMENTATION NOTE: it subscribes to the lending API's `activityUpdates` subscription over the
- * `graphql-transport-ws` protocol through `graphql-ws`'s client
+ * IMPLEMENTATION NOTE: it subscribes to the lending API's `activityUpdates` and
+ * `nativeOrderUpdates` subscriptions over the `graphql-transport-ws` protocol through
+ * `graphql-ws`'s client
  * (https://the-guild.dev/graphql/ws/docs/client). The client connects lazily on the first
  * subscription, sends a ping every `keepAlive` ms and reports it through `on.ping(false)`, and
  * retries a dropped socket while `shouldRetry` allows and `retryAttempts` lasts, waiting for
