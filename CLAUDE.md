@@ -65,6 +65,9 @@ All contract wrappers extend `BaseContract`. Two critical patterns:
   and the like). A whole unreleased server schema instead drags unrelated additions and removals
   into the generated files.
 - Two-phase mutation pattern: `generate*Hash` (get hash to sign) → `save*` (persist signed data)
+- The schema is parsed by `schemaScalarsLink.ts`, which only the SDK's own client needs.
+  `scalarsLink.ts` loads it with that client's first request; a static import of it would make every
+  app download the schema and parse it at start.
 
 Scalar mappings: `BigInt`→`bigint`, `Address`/`Hash`/`Hex`→viem types, `DateTime`→`Date`, `Int64`→`number` (loses precision beyond 2^53-1).
 

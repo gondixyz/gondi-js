@@ -5,17 +5,14 @@ import {
   InMemoryCache,
 } from '@apollo/client/core/index.js';
 import { setContext } from '@apollo/client/link/context/index.js';
-import { withScalars } from 'apollo-link-scalars';
-import { buildSchema } from 'graphql';
 
 import { apiKeyLink } from '@/clients/api/apiKeyLink';
 import { Credential, SessionToken } from '@/clients/api/auth';
 import { apiDomain } from '@/clients/api/domain';
+import { scalarsLink } from '@/clients/api/scalarsLink';
 import { Wallet } from '@/clients/contracts';
-import lendingSchemaText from '@/generated/graphql/lending-schema.graphql';
 
 const apiUrl = () => `${apiDomain()}/lending/graphql`;
-const lendingSchema = buildSchema(lendingSchemaText);
 
 Object.assign(BigInt.prototype, {
   toJSON() {
@@ -23,57 +20,13 @@ Object.assign(BigInt.prototype, {
   },
 });
 
-const typesMap = {
-  datetime: {
-    serialize: (parsed: unknown) => {
-      if (parsed instanceof Date) return parsed.toISOString();
-      return null;
-    },
-    parseValue: (raw: unknown) => {
-      if (typeof raw === 'string') return new Date(raw);
-      if (raw instanceof Date) return raw;
-      return null;
-    },
-  },
-  BigInt: {
-    serialize: (parsed: unknown) => {
-      if (typeof parsed === 'bigint') return String(parsed);
-      return null;
-    },
-    parseValue: (raw: unknown) => {
-      if (typeof raw === 'string') return BigInt(raw);
-      return null;
-    },
-  },
-  // Note: this parse supports up to 2**53 - 1
-  Int64: {
-    serialize: (parsed: unknown) => {
-      return Number(parsed);
-    },
-    parseValue: (raw: unknown) => {
-      return Number(raw);
-    },
-  },
-  DateTime: {
-    serialize: (parsed: unknown) => {
-      if (parsed instanceof Date) return parsed.toISOString();
-      return null;
-    },
-    parseValue: (raw: unknown) => {
-      if (typeof raw === 'string') return new Date(raw);
-      if (raw instanceof Date) return raw;
-      return null;
-    },
-  },
-};
-
 const authLink = (credential: Credential) =>
   setContext(async (request) => {
     return await credential.authorizeRequest(request);
   });
 
 const link = ApolloLink.from([
-  withScalars({ schema: lendingSchema, typesMap }),
+  scalarsLink,
   createHttpLink({
     uri: ({ operationName }) => `${apiUrl()}?operation=${encodeURIComponent(operationName)}`,
   }),
