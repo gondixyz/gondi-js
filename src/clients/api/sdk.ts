@@ -16,6 +16,11 @@ export type ApolloRequesterOptions<V, R> =
 
 const validDocDefOps = ['mutation', 'query', 'subscription'];
 
+/**
+ * The generated SDK over `client`, which may be the caller's own. No request reads or writes that
+ * client's cache, whatever its defaults: the SDK signs and sends what it reads, and sale calldata
+ * expires in minutes, so an earlier answer can no longer be sent.
+ */
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 export function getSdkApollo<C>(client: ApolloClient<C>, onStepChange?: OnStepChange) {
   const requester: Requester = async <R, V>(
@@ -84,6 +89,7 @@ export function getSdkApollo<C>(client: ApolloClient<C>, onStepChange?: OnStepCh
           query: doc,
           variables: apolloVariables,
           ...options,
+          fetchPolicy: 'no-cache',
         });
 
         if (response.errors) {
