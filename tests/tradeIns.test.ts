@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, mock, test } from 'bun:test';
-import { Address, encodeFunctionData, Hash, Hex, zeroHash } from 'viem';
-import { mainnet } from 'viem/chains';
+import { Address, Chain, encodeFunctionData, Hash, Hex, zeroHash } from 'viem';
+import { ink, mainnet } from 'viem/chains';
 
 import { stubGondi } from './utils/gondiStub';
 import { getContracts, getCurrencies } from '@/deploys';
@@ -30,6 +30,9 @@ const OPEN_SEA_CONDUIT: Address = '0x1E0049783F008A0085193E00003D00cd54003c71';
 /** GONDI's fee recipient on Ethereum, which the API pays a trade's fee to. */
 const FEE_RECIPIENT: Address = '0x4169447a424ec645F8a24dCCFd8328f714Dd5562';
 
+/** The wallet the API pays a trade's fee to on Ink. */
+const INK_FEE_RECIPIENT: Address = '0xf9b6B3dD83f2d046Ef028CBB2c5E91B33aaf2cd3';
+
 const EXPIRATION_TIME = new Date('2030-01-01T00:00:00Z');
 
 /** A consideration item as Seaport takes it, paying `amount` of WETH to `recipient`. */
@@ -50,10 +53,12 @@ const requestOrder = ({
   offerer = WALLET,
   fee = FEE,
   royalty = 0n,
+  feeRecipient = FEE_RECIPIENT,
 }: {
   offerer?: Address;
   fee?: bigint;
   royalty?: bigint;
+  feeRecipient?: Address;
 }) => ({
   offerer,
   zone: ZONE,
@@ -84,7 +89,7 @@ const requestOrder = ({
     },
     wethPayment(WANTED_WETH, offerer),
     ...(royalty ? [wethPayment(royalty, CREATOR)] : []),
-    ...(fee ? [wethPayment(fee, FEE_RECIPIENT)] : []),
+    ...(fee ? [wethPayment(fee, feeRecipient)] : []),
   ],
   orderType: 2,
   startTime: 1_000n,
@@ -137,8 +142,7 @@ const sendTransactionData = mock();
 const GenericContract = mock(() => ({ sendTransactionData }));
 const waitForTransactionReceipt = mock();
 
-const gondi = stubGondi({
-  wallet: { chain: mainnet, account: { address: WALLET }, signTypedData },
+const dependencies = {
   apiClient: {
     publishTradeInRequest,
     publishTradeInAsk,
@@ -152,7 +156,16 @@ const gondi = stubGondi({
   bcClient: { waitForTransactionReceipt },
   isApprovedNFTForAll,
   isApprovedToken,
-});
+};
+
+/** A client whose wallet is on `chain`. */
+const gondiOn = (chain: Chain) =>
+  stubGondi({
+    wallet: { chain, account: { address: WALLET }, signTypedData },
+    ...dependencies,
+  });
+
+const gondi = gondiOn(mainnet);
 
 /**
  * Has `publish` answer `responses` in turn, and returns a copy of the input of each call: the SDK
@@ -209,6 +222,18 @@ describe('makeTradeInRequest', () => {
     expect(inputs[0].startTime as bigint).toBeGreaterThanOrEqual(now);
     expect(signTypedData).toHaveBeenCalledWith(request.typedData);
     expect(inputs[1]).toEqual({ ...inputs[0], signature: SIGNATURE, fee: FEE });
+  });
+
+  test("sends the fee paid to GONDI's wallet on Ink", async () => {
+    const inputs = answerWith(
+      publishTradeInRequest,
+      signatureRequest(requestOrder({ feeRecipient: INK_FEE_RECIPIENT })),
+      PUBLISHED_REQUEST,
+    );
+
+    await gondiOn(ink).makeTradeInRequest(REQUEST_INPUT);
+
+    expect(inputs[1].fee).toBe(FEE);
   });
 
   test('sends the fee paid to GONDI, not a creator royalty the order also pays', async () => {

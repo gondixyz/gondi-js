@@ -86,6 +86,9 @@ const SEA_DROP_CLONE_FACTORY: Address = '0x008EbCCaE39d001200c3003c3225ce0A00690
 /** GONDI's fee recipient on Ethereum, which anvil shares as a fork of mainnet. */
 const ETHEREUM_FEE_RECIPIENT: Address = '0x4169447a424ec645F8a24dCCFd8328f714Dd5562';
 
+/** GONDI's fee recipient on Robinhood Chain, which takes Ink's fees too. */
+const ROBINHOOD_FEE_RECIPIENT: Address = '0xf9b6B3dD83f2d046Ef028CBB2c5E91B33aaf2cd3';
+
 export const MSL_V5_TX_HASH =
   '0xb6dfcbc1661d0c0bced9591d06e964f97d41a35984704ffe61f8e062e43919c8' as Hash;
 
@@ -298,7 +301,7 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
     WrappedPunks: zeroAddress,
     SeaDrop: zeroAddress,
     SeaDropCloneFactory: zeroAddress,
-    FeeRecipient: '0xf9b6B3dD83f2d046Ef028CBB2c5E91B33aaf2cd3',
+    FeeRecipient: ROBINHOOD_FEE_RECIPIENT,
   },
   // GONDI's contracts are not deployed on Ink yet.
   [ink.id]: {
@@ -340,7 +343,7 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
     WrappedPunks: zeroAddress,
     SeaDrop: zeroAddress,
     SeaDropCloneFactory: zeroAddress,
-    FeeRecipient: zeroAddress,
+    FeeRecipient: ROBINHOOD_FEE_RECIPIENT,
   },
   // Sepolia has no GONDI deployment: it is listed for SeaDrop, which artist drops are tried on.
   [sepolia.id]: {

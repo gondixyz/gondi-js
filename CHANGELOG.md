@@ -1,3 +1,23 @@
+# New Features 0.78.0
+
+## Important
+
+The SDK carries the addresses of one more chain, ahead of GONDI serving it. Nothing changes on Ethereum, HyperEVM or Robinhood Chain, and existing calls keep working.
+
+## Table of Contents
+
+- [Addresses for a chain GONDI does not serve yet](#addresses-for-a-chain-gondi-does-not-serve-yet)
+
+## Addresses for a chain GONDI does not serve yet
+
+**Description:**
+
+- NEW: `new Gondi({ wallet })` accepts a wallet on one more chain, where it used to throw `No contracts found for chain`. The API does not serve that chain yet, so there is nothing to trade there. Loan, auction and vault calls on it throw before the wallet is asked to sign.
+
+**Migration Steps:**
+
+- None.
+
 # Bug Fixes 0.77.1
 
 ## Important
