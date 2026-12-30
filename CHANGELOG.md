@@ -1,3 +1,24 @@
+# Bug Fixes 0.77.1
+
+## Important
+
+Bidding on or settling a loan auction on Robinhood Chain works again when someone else has bid since you read it. Existing calls keep working.
+
+## Table of Contents
+
+- [Stale auctions on Robinhood Chain are found again](#stale-auctions-on-robinhood-chain-are-found-again)
+
+## Stale auctions on Robinhood Chain are found again
+
+**Description:**
+
+- FIX: when the auction you pass is stale or incomplete, the SDK rebuilds it from the chain's events. On Robinhood Chain, whose blocks can be 100 ms apart, it started reading too late and failed with `Auction for loan N not found`. It now starts at or before the auction's first block.
+- On a chain the SDK does not know, it now assumes blocks can be 100 ms apart instead of 250 ms.
+
+**Migration Steps:**
+
+- None.
+
 # New Features 0.77.0
 
 ## Important

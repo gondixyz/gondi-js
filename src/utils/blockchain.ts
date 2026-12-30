@@ -6,7 +6,7 @@ import {
   TransactionReceiptNotFoundError,
   WaitForTransactionReceiptTimeoutError,
 } from 'viem';
-import { mainnet } from 'viem/chains';
+import { hyperliquid, mainnet, robinhood, sepolia } from 'viem/chains';
 
 import { HexString } from '@/blockchain';
 
@@ -98,11 +98,20 @@ export const withRetriedReceiptWait = <TClient extends ReceiptWaiter>(
 
 type BlockReader = Pick<PublicClient, 'chain' | 'getBlock' | 'getChainId'>;
 
-/** The shortest time between two blocks of a chain, where it is known; mainnet slots are 12 s. */
-const MINIMUM_BLOCK_MILLISECONDS: Partial<Record<number, bigint>> = { [mainnet.id]: 12_000n };
+/**
+ * The shortest time between two blocks of a chain, where it is known: mainnet and Sepolia slots are
+ * 12 s and Robinhood Chain is configured with 100 ms blocks. HyperEVM's blocks are about 1 s apart;
+ * 250 ms leaves a margin.
+ */
+const MINIMUM_BLOCK_MILLISECONDS: Partial<Record<number, bigint>> = {
+  [mainnet.id]: 12_000n,
+  [sepolia.id]: 12_000n,
+  [hyperliquid.id]: 250n,
+  [robinhood.id]: 100n,
+};
 
-/** The shortest block time assumed on any other chain: Arbitrum Nitro's 250 ms sequencer tick. */
-const DEFAULT_MINIMUM_BLOCK_MILLISECONDS = 250n;
+/** The shortest block time assumed on any other chain: that of the fastest chain listed above. */
+const DEFAULT_MINIMUM_BLOCK_MILLISECONDS = 100n;
 
 /**
  * Returns a block number at or before the block a call that recorded `block.timestamp` as
@@ -110,6 +119,7 @@ const DEFAULT_MINIMUM_BLOCK_MILLISECONDS = 250n;
  *
  * No more blocks than the elapsed time over the chain's shortest block time can have been mined
  * since `timestamp`, so stepping back that many blocks from the latest one never lands after it.
+ * Timestamps are whole seconds that several blocks can share, so one more second is counted.
  * The block is not exact: on a chain whose blocks are slower than that floor it lands earlier,
  * which only widens the range a caller scans from it.
  *
@@ -124,7 +134,7 @@ export const getBlockNumberAtOrBefore = async (client: BlockReader, timestamp: b
   const latest = await client.getBlock();
   const minimumBlockMilliseconds =
     MINIMUM_BLOCK_MILLISECONDS[chainId] ?? DEFAULT_MINIMUM_BLOCK_MILLISECONDS;
-  const elapsedMilliseconds = (latest.timestamp - timestamp) * 1_000n;
+  const elapsedMilliseconds = (latest.timestamp - timestamp + 1n) * 1_000n;
   const blockNumber = latest.number - elapsedMilliseconds / minimumBlockMilliseconds;
   return blockNumber > 0n ? blockNumber : 0n;
 };
