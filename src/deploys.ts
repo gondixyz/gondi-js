@@ -1,5 +1,5 @@
 import { Address, Chain, Hash, isAddress, zeroAddress } from 'viem';
-import { hyperliquid, mainnet, robinhood, sepolia } from 'viem/chains';
+import { hyperliquid, ink, mainnet, robinhood, sepolia } from 'viem/chains';
 
 import { entries } from '@/utils/object';
 import { areSameAddress } from '@/utils/string';
@@ -300,6 +300,48 @@ const buildContractsByChain = (): Record<number, Contracts> => ({
     SeaDropCloneFactory: zeroAddress,
     FeeRecipient: '0xf9b6B3dD83f2d046Ef028CBB2c5E91B33aaf2cd3',
   },
+  // GONDI's contracts are not deployed on Ink yet.
+  [ink.id]: {
+    PositionMigrator: zeroAddress,
+    MigratorManager: zeroAddress,
+    MethodManager: zeroAddress,
+    UniversalRouter: zeroAddress,
+    Permit2: zeroAddress,
+    UniswapQuoterV2: zeroAddress,
+    MultiSourceLoan: {
+      '1': zeroAddress,
+      '2': zeroAddress,
+      '3': zeroAddress,
+      '3.1': zeroAddress,
+      '3.2': zeroAddress,
+    },
+    AuctionLoanLiquidator: {
+      '1': zeroAddress,
+      '2': zeroAddress,
+      '3': zeroAddress,
+      '3.1': zeroAddress,
+      '3.2': zeroAddress,
+    },
+    UserVault: {
+      '2': zeroAddress,
+      '3': zeroAddress,
+    },
+    PurchaseBundler: {
+      '2': zeroAddress,
+      '3': zeroAddress,
+      '3.1': zeroAddress,
+      '3.1_PB_V2': zeroAddress,
+      '3.2': zeroAddress,
+    },
+    Seaport: '0x0000000000000068F116a894984e2DB1123eB395',
+    Aave: '0x2816cf15F6d2A220E789aA011D5EE4eB6c47FEbA',
+    Cryptopunks: zeroAddress,
+    Cryptopunks721: zeroAddress,
+    WrappedPunks: zeroAddress,
+    SeaDrop: zeroAddress,
+    SeaDropCloneFactory: zeroAddress,
+    FeeRecipient: zeroAddress,
+  },
   // Sepolia has no GONDI deployment: it is listed for SeaDrop, which artist drops are tried on.
   [sepolia.id]: {
     PositionMigrator: zeroAddress,
@@ -352,40 +394,53 @@ export const getContracts = (chain: Pick<Chain, 'id'>): Contracts => {
   return contracts;
 };
 
-const findDeployedVersion = <Version extends string>(
+const isDeployed = (address: Address) => !areSameAddress(address, zeroAddress);
+
+/**
+ * The version of a contract among its `deployments` on the chain.
+ *
+ * @throws When the chain has no deployment of the contract, or none of them is at `address`
+ */
+const getDeployedVersion = <Version extends string>(
+  chain: Pick<Chain, 'id'>,
+  name: string,
   deployments: Record<Version, Address>,
   address: Address,
-) =>
-  entries(deployments).find(
-    ([_, versionAddress]) =>
-      !areSameAddress(versionAddress, zeroAddress) && areSameAddress(versionAddress, address),
-  )?.[0];
-
-export const getVersionFromMslAddress = (chain: Pick<Chain, 'id'>, address: Address) => {
-  const version = findDeployedVersion(getContracts(chain).MultiSourceLoan, address);
-  if (!version) {
-    throw new Error(`No version found for MSL contract ${address}`);
-  }
-  return version;
-};
-
-export const getVersionFromPurchaseBundlerAddress = (
-  chain: Pick<Chain, 'id'>,
-  address: Address,
 ) => {
-  const version = findDeployedVersion(getContracts(chain).PurchaseBundler, address);
+  const deployed = entries(deployments).filter(([_, versionAddress]) => isDeployed(versionAddress));
+  if (!deployed.length) {
+    throw new Error(`${name} is not deployed on chain ${chain.id}`);
+  }
+  const version = deployed.find(([_, versionAddress]) =>
+    areSameAddress(versionAddress, address),
+  )?.[0];
   if (!version) {
-    throw new Error(`No version found for PurchaseBundler contract ${address}`);
+    throw new Error(`No version found for ${name} contract ${address}`);
   }
   return version;
 };
 
-export const getVersionFromUserVaultAddress = (chain: Pick<Chain, 'id'>, address: Address) => {
-  const version = findDeployedVersion(getContracts(chain).UserVault, address);
-  if (!version) {
-    throw new Error(`No version found for UserVault contract ${address}`);
+export const getVersionFromMslAddress = (chain: Pick<Chain, 'id'>, address: Address) =>
+  getDeployedVersion(chain, 'MultiSourceLoan', getContracts(chain).MultiSourceLoan, address);
+
+export const getVersionFromPurchaseBundlerAddress = (chain: Pick<Chain, 'id'>, address: Address) =>
+  getDeployedVersion(chain, 'PurchaseBundler', getContracts(chain).PurchaseBundler, address);
+
+export const getVersionFromUserVaultAddress = (chain: Pick<Chain, 'id'>, address: Address) =>
+  getDeployedVersion(chain, 'UserVault', getContracts(chain).UserVault, address);
+
+/**
+ * The loan contract an ordinary offer signs for: v3.1 where the chain has it, else v3.2.
+ *
+ * @throws When the chain has neither, so nobody approves or signs for the zero address
+ */
+export const getDefaultMslAddress = (chain: Pick<Chain, 'id'>) => {
+  const { '3.1': msl, '3.2': protectedMsl } = getContracts(chain).MultiSourceLoan;
+  const defaultMsl = [msl, protectedMsl].find(isDeployed);
+  if (!defaultMsl) {
+    throw new Error(`MultiSourceLoan is not deployed on chain ${chain.id}`);
   }
-  return version;
+  return defaultMsl;
 };
 
 export const getApiKeys = (): ApiKeys => ({
@@ -413,6 +468,11 @@ const buildCurrenciesByChain = (): Record<number, Currencies> => ({
     WETH_ADDRESS: '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73',
     ETH_ADDRESS: zeroAddress,
     USDC_ADDRESS: '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168', // It's USDG
+  },
+  [ink.id]: {
+    WETH_ADDRESS: '0x4200000000000000000000000000000000000006',
+    ETH_ADDRESS: zeroAddress,
+    USDC_ADDRESS: '0x2D270e6886d130D724215A266106e6832161EAEd',
   },
 });
 

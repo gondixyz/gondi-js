@@ -1,9 +1,9 @@
 import { describe, expect, it, mock } from 'bun:test';
 import type { Address } from 'viem';
 import { zeroAddress } from 'viem';
-import { hyperliquid, mainnet, robinhood } from 'viem/chains';
+import { hyperliquid, ink, mainnet, robinhood } from 'viem/chains';
 import { getContracts } from '../src/deploys';
-import { gondiWith, SINGLE_NFT_OFFER_HASH } from './utils/gondiStub';
+import { gondiWith, SINGLE_NFT_OFFER_HASH, stubGondi } from './utils/gondiStub';
 
 const SINGLE_NFT_OFFER = {
   nftId: 6,
@@ -42,4 +42,31 @@ describe('offerContractAddress', () => {
       expect(signedFor).toEqual([gondi.offerContractAddress()]);
     },
   );
+
+  it('is the MultiSourceLoan 3.2 for every offer on a chain without 3.1', () => {
+    const previous = process.env.GONDI_MULTI_SOURCE_LOAN_V7;
+    process.env.GONDI_MULTI_SOURCE_LOAN_V7 = zeroAddress;
+    try {
+      const chain = { id: 31337 };
+      const gondi = stubGondi({ wallet: { chain } });
+      const { '3.2': protectedMsl } = getContracts(chain).MultiSourceLoan;
+
+      expect(gondi.offerContractAddress()).toBe(protectedMsl);
+      expect(gondi.offerContractAddress({ lenderRefinanceDisabled: true })).toBe(protectedMsl);
+    } finally {
+      if (previous === undefined) delete process.env.GONDI_MULTI_SOURCE_LOAN_V7;
+      else process.env.GONDI_MULTI_SOURCE_LOAN_V7 = previous;
+    }
+  });
+
+  it('refuses an offer before signing on a chain without a loan contract', async () => {
+    const generateSingleNftOfferHash = mock(async () => SINGLE_NFT_OFFER_HASH);
+    const gondi = gondiWith({ contracts: {}, apiClient: { generateSingleNftOfferHash } });
+    Object.assign(gondi, { wallet: { chain: ink, account: { address: zeroAddress } } });
+
+    await expect(gondi.makeSingleNftOffer(SINGLE_NFT_OFFER)).rejects.toThrow(
+      'MultiSourceLoan is not deployed on chain 57073',
+    );
+    expect(generateSingleNftOfferHash).not.toHaveBeenCalled();
+  });
 });
