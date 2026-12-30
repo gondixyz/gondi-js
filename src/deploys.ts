@@ -429,6 +429,20 @@ export const getVersionFromMslAddress = (chain: Pick<Chain, 'id'>, address: Addr
 export const getVersionFromPurchaseBundlerAddress = (chain: Pick<Chain, 'id'>, address: Address) =>
   getDeployedVersion(chain, 'PurchaseBundler', getContracts(chain).PurchaseBundler, address);
 
+/**
+ * The bundler that settles loans of an MSL version when the caller names none. For v3.1 it is the
+ * v2 bundler where the chain has it, the one GONDI's API builds its calldata for, else the v1.
+ */
+export const getDefaultPurchaseBundlerAddress = (
+  chain: Pick<Chain, 'id'>,
+  mslVersion: Exclude<keyof Contracts['MultiSourceLoan'], '1'>,
+) => {
+  const bundlers = getContracts(chain).PurchaseBundler;
+  return mslVersion === '3.1' && isDeployed(bundlers['3.1_PB_V2'])
+    ? bundlers['3.1_PB_V2']
+    : bundlers[mslVersion];
+};
+
 export const getVersionFromUserVaultAddress = (chain: Pick<Chain, 'id'>, address: Address) =>
   getDeployedVersion(chain, 'UserVault', getContracts(chain).UserVault, address);
 

@@ -1136,6 +1136,17 @@ export class Gondi {
         creditPurchaseQuote,
       });
     }
+    const purchaseBundler = this.contracts.PurchaseBundler(
+      purchaseBundlerAddress,
+      offers[0].contractAddress,
+    );
+    if (
+      isDefined(repaymentCalldata) &&
+      sellAndRepaySwapData !== undefined &&
+      purchaseBundler instanceof PurchaseBundlerV1
+    ) {
+      throw new Error('Swap data is not supported for PurchaseBundler v1');
+    }
     const orderInput: BnplOrderInput = {
       amounts,
       contractAddress,
@@ -1160,11 +1171,7 @@ export class Gondi {
     });
 
     if (isDefined(repaymentCalldata)) {
-      const pb = this.contracts.PurchaseBundler(purchaseBundlerAddress, offers[0].contractAddress);
-      if (sellAndRepaySwapData !== undefined && pb instanceof PurchaseBundlerV1) {
-        throw new Error('Swap data is not supported for PurchaseBundler v1');
-      }
-      return pb.executeSellWithLoan({
+      return purchaseBundler.executeSellWithLoan({
         initialPayment: max(
           0n,
           response.price - borrowed + (response.price * PurchaseBundlerV2.AAVE_PREMIUM_BPS) / BPS,
@@ -1177,7 +1184,7 @@ export class Gondi {
       });
     }
 
-    return this.contracts.PurchaseBundler(purchaseBundlerAddress, offers[0].contractAddress).buy({
+    return purchaseBundler.buy({
       emitCalldata: response.emitCalldata,
       value: isNativeCurrency(response.currencyAddress) ? max(0n, response.price - borrowed) : 0n,
     });

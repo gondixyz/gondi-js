@@ -5,6 +5,7 @@ import { mainnet } from 'viem/chains';
 import { stubGondi } from './utils/gondiStub';
 import { getContracts, getCurrencies } from '@/deploys';
 import { MslV6 } from '@/clients/contracts/MslV6';
+import { PurchaseBundlerV1 } from '@/clients/contracts/PurchaseBundlerV1';
 import { multiSourceLoanAbi } from '@/generated/blockchain/v7';
 import { CreditPurchaseQuote } from '@/utils/creditPurchase';
 import type { Gondi } from '@/gondi';
@@ -119,6 +120,20 @@ test('rejects changed funding before publishing', async () => {
   await expect(
     gondi.buyNowPayLater({ ...args, creditPurchaseQuote: { ...quote, netPrincipal: 89n } }),
   ).rejects.toThrow('funding');
+  expect(publish).not.toHaveBeenCalled();
+});
+test('resolves the purchase bundler before publishing', async () => {
+  PurchaseBundler.mockImplementationOnce(() => {
+    throw new Error('No version found');
+  });
+  await expect(gondi.buyNowPayLater(args)).rejects.toThrow('No version found');
+  expect(publish).not.toHaveBeenCalled();
+});
+test('rejects swap data for a v1 purchase bundler before publishing', async () => {
+  PurchaseBundler.mockImplementationOnce(() => Object.create(PurchaseBundlerV1.prototype));
+  await expect(gondi.buyNowPayLater({ ...args, sellAndRepaySwapData: '0x12' })).rejects.toThrow(
+    'Swap data is not supported',
+  );
   expect(publish).not.toHaveBeenCalled();
 });
 test('keeps the legacy flash route when no opt-in quote is supplied', async () => {
