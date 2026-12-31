@@ -1,3 +1,24 @@
+# Bug Fixes 0.78.1
+
+## Important
+
+`sellAndRepay`, `buyWithSellAndRepay` and `buyNowPayLater` work on v3.1 loans without a `purchaseBundlerAddress`. Existing calls keep working.
+
+## Table of Contents
+
+- [The purchase bundler of v3.1 loans is found by default](#the-purchase-bundler-of-v31-loans-is-found-by-default)
+
+## The purchase bundler of v3.1 loans is found by default
+
+**Description:**
+
+- FIX: on Ethereum and Robinhood Chain, leaving out `purchaseBundlerAddress` for a v3.1 loan failed with `No version found for PurchaseBundler contract 0x0000000000000000000000000000000000000000`. The SDK now uses the chain's v2 purchase bundler, or the v1 on a chain without it, such as HyperEVM.
+- FIX: `buyNowPayLater` now checks the purchase bundler and the swap data before it publishes the order, so a call that fails either check no longer leaves an order behind.
+
+**Migration Steps:**
+
+- None.
+
 # New Features 0.78.0
 
 ## Important

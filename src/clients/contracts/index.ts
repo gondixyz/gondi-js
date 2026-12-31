@@ -10,6 +10,7 @@ import { SeaDropCloneFactory } from '@/clients/contracts/SeaDropCloneFactory';
 import { SeaDropCollection } from '@/clients/contracts/SeaDropCollection';
 import {
   getContracts,
+  getDefaultPurchaseBundlerAddress,
   getVersionFromMslAddress,
   getVersionFromPurchaseBundlerAddress,
   getVersionFromUserVaultAddress,
@@ -178,7 +179,8 @@ export class Contracts {
   }
 
   /**
-   * @param address The contract address of the PurchaseBundler contract
+   * @param address The contract address of the PurchaseBundler contract; defaults to the one
+   * that settles the MSL version's loans on the chain
    * @param mslContractAddress The contract address of the MSL contract
    * @returns The corresponding PurchaseBundler contract
    */
@@ -194,8 +196,8 @@ export class Contracts {
       throw new Error('Loan version not supported for PurchaseBundler');
     }
 
-    const contracts = getContracts(this.walletClient.chain);
-    const resolvedAddress = address ?? contracts.PurchaseBundler[mslVersion];
+    const resolvedAddress =
+      address ?? getDefaultPurchaseBundlerAddress(this.walletClient.chain, mslVersion);
     const version = getVersionFromPurchaseBundlerAddress(this.walletClient.chain, resolvedAddress);
     const PurchaseBundler = this._PBs[version];
 

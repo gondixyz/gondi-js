@@ -21,6 +21,7 @@ const gondi = stubGondi({
     publishBuyNowPayLaterOrder: publish,
   },
   wallet: { signTypedData },
+  contracts: { PurchaseBundler: () => ({}) },
 });
 
 /** Each publishing method whose API negotiation repeats until the API settles the order. */
@@ -33,9 +34,9 @@ const NEGOTIATIONS = {
       amounts: [],
       contractAddress: COLLECTION,
       loanDuration: 1n,
-      offers: [],
+      offers: [{ contractAddress: COLLECTION }],
       tokenId: 1n,
-    }),
+    } as never),
 };
 
 beforeEach(() => {
