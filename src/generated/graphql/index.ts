@@ -1143,6 +1143,7 @@ export type BlendLien = {
 export enum BlockchainEnum {
   Ethereum = 'ETHEREUM',
   Hyperliquid = 'HYPERLIQUID',
+  Ink = 'INK',
   Robinhood = 'ROBINHOOD',
 }
 

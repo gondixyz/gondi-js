@@ -20,7 +20,7 @@ const gondi = stubGondi({
   account: { address: LENDER },
   apiClient: { generateTraitOfferHash, saveTraitOffer },
   contracts: { Msl },
-  getDefaults: () => ({ Msl: MSL }),
+  offerContractAddress: () => MSL,
 });
 
 const TERMS = {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { zeroAddress } from 'viem';
-import { hyperliquid, mainnet, robinhood, sepolia } from 'viem/chains';
+import { hyperliquid, ink, mainnet, robinhood, sepolia } from 'viem/chains';
 
 import { __RETH_ADDRESS, isNativeCurrency } from '@/blockchain';
 import {
@@ -92,9 +92,35 @@ describe('robinhood chain support', () => {
   });
 });
 
+describe('ink chain support', () => {
+  test('currencies are the bridged WETH and native USDC', () => {
+    expect(getCurrencies(ink)).toEqual({
+      WETH_ADDRESS: '0x4200000000000000000000000000000000000006',
+      ETH_ADDRESS: zeroAddress,
+      USDC_ADDRESS: '0x2D270e6886d130D724215A266106e6832161EAEd',
+    });
+  });
+
+  test('trades go through the canonical Seaport', () => {
+    expect(getContracts(ink).Seaport).toBe('0x0000000000000068F116a894984e2DB1123eB395');
+  });
+
+  test('asking for an undeployed contract says so', () => {
+    expect(() => getVersionFromMslAddress(ink, getContracts(ink).MultiSourceLoan['3.2'])).toThrow(
+      'MultiSourceLoan is not deployed on chain 57073',
+    );
+    expect(() =>
+      getVersionFromPurchaseBundlerAddress(ink, getContracts(ink).PurchaseBundler['3.2']),
+    ).toThrow('PurchaseBundler is not deployed on chain 57073');
+    expect(() => getVersionFromUserVaultAddress(ink, getContracts(ink).UserVault['3'])).toThrow(
+      'UserVault is not deployed on chain 57073',
+    );
+  });
+});
+
 describe('cross-currency deployments', () => {
   test('unsupported chains have no activated cross-currency infrastructure', () => {
-    for (const chain of [hyperliquid, robinhood]) {
+    for (const chain of [hyperliquid, robinhood, ink]) {
       const contracts = getContracts(chain);
       expect(contracts.PositionMigrator).toBe(zeroAddress);
       expect(contracts.MigratorManager).toBe(zeroAddress);
@@ -144,6 +170,8 @@ describe('SeaDrop deployments', () => {
   });
 
   test('sepolia carries no lending deployment', () => {
-    expect(() => getVersionFromMslAddress(sepolia, zeroAddress)).toThrow('No version found');
+    expect(() => getVersionFromMslAddress(sepolia, zeroAddress)).toThrow(
+      'MultiSourceLoan is not deployed on chain 11155111',
+    );
   });
 });

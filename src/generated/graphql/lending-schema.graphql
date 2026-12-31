@@ -1404,6 +1404,7 @@ type BlendLien {
 enum BlockchainEnum {
   ETHEREUM
   HYPERLIQUID
+  INK
   ROBINHOOD
 }
 

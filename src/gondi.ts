@@ -39,7 +39,7 @@ import {
 import { MslV6 } from '@/clients/contracts/MslV6';
 import { PurchaseBundlerV1 } from '@/clients/contracts/PurchaseBundlerV1';
 import { PurchaseBundlerV2 } from '@/clients/contracts/PurchaseBundlerV2';
-import { getContracts } from '@/deploys';
+import { getContracts, getDefaultMslAddress } from '@/deploys';
 import { FlaggedNftError, RelistOnOpenSeaError } from '@/errors';
 import { seaportABI } from '@/generated/blockchain/seaport';
 import { multiSourceLoanAbi } from '@/generated/blockchain/v7';
@@ -2144,7 +2144,7 @@ export class Gondi {
   }: {
     lenderRefinanceDisabled?: boolean | null;
   } = {}) {
-    if (!lenderRefinanceDisabled) return this.getDefaults().Msl;
+    if (!lenderRefinanceDisabled) return getDefaultMslAddress(this.wallet.chain);
     const protectedMsl = getContracts(this.wallet.chain).MultiSourceLoan['3.2'];
     if (areSameAddress(protectedMsl, zeroAddress)) {
       throw new Error(
@@ -2154,13 +2154,8 @@ export class Gondi {
     return protectedMsl;
   }
 
-  private getDefaults() {
-    const contracts = getContracts(this.wallet.chain);
-    return {
-      // Ordinary offers stay on 3.1 by design; offerContractAddress routes lenderRefinanceDisabled offers to 3.2.
-      Msl: contracts.MultiSourceLoan['3.1'],
-      UserVault: contracts.UserVault['3'],
-    };
+  private getDefaultUserVaultAddress() {
+    return getContracts(this.wallet.chain).UserVault['3'];
   }
 
   async refinanceFullLoan({
@@ -2259,7 +2254,7 @@ export class Gondi {
     tokenId: bigint;
     contract?: Address;
   }) {
-    const contract = externalContract ?? this.getDefaults().Msl;
+    const contract = externalContract ?? getDefaultMslAddress(this.wallet.chain);
     return this.contracts.Msl(contract).revokeDelegate({ to, collection, tokenId });
   }
 
@@ -2567,7 +2562,7 @@ export class Gondi {
     currencies?: CreateVaultCurrencies;
     userVaultAddress?: Address;
   }) {
-    const userVault = userVaultAddress ?? this.getDefaults().UserVault;
+    const userVault = userVaultAddress ?? this.getDefaultUserVaultAddress();
     return this.contracts.UserVault(userVault).createVault(nfts, currencies);
   }
 
@@ -2575,7 +2570,7 @@ export class Gondi {
     userVaultAddress,
     ...data
   }: { userVaultAddress?: Address } & DepositERC721sArgs) {
-    const userVault = userVaultAddress ?? this.getDefaults().UserVault;
+    const userVault = userVaultAddress ?? this.getDefaultUserVaultAddress();
     return this.contracts.UserVault(userVault).depositERC721s(data);
   }
 
@@ -2583,7 +2578,7 @@ export class Gondi {
     userVaultAddress,
     ...data
   }: { userVaultAddress?: Address } & DepositERC1155sArgs) {
-    const userVault = userVaultAddress ?? this.getDefaults().UserVault;
+    const userVault = userVaultAddress ?? this.getDefaultUserVaultAddress();
     return this.contracts.UserVault(userVault).depositERC1155s(data);
   }
 
@@ -2591,7 +2586,7 @@ export class Gondi {
     userVaultAddress,
     ...data
   }: { userVaultAddress?: Address } & DepositERC20Args) {
-    const userVault = userVaultAddress ?? this.getDefaults().UserVault;
+    const userVault = userVaultAddress ?? this.getDefaultUserVaultAddress();
     return this.contracts.UserVault(userVault).depositERC20(data);
   }
 
@@ -2599,7 +2594,7 @@ export class Gondi {
     userVaultAddress,
     ...data
   }: { userVaultAddress?: Address } & BurnAndWithdrawArgs) {
-    const userVault = userVaultAddress ?? this.getDefaults().UserVault;
+    const userVault = userVaultAddress ?? this.getDefaultUserVaultAddress();
     return this.contracts.UserVault(userVault).burnAndWithdraw(data);
   }
 
@@ -2909,7 +2904,8 @@ export class Gondi {
       /**
        * The order's currency as reported by the Gondi API. A native-currency order carries the
        * zero address on Ethereum, but a synthetic sentinel on other chains (`__HYPE_ADDRESS` on
-       * HyperEVM, `__RETH_ADDRESS` on Robinhood) — check it with `isNativeCurrency`.
+       * HyperEVM, `__RETH_ADDRESS` on Robinhood, `__IETH_ADDRESS` on Ink) — check it with
+       * `isNativeCurrency`.
        */
       currencyAddress: Address;
       originalId: string;

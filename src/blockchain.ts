@@ -124,15 +124,17 @@ export const __ETH_ADDRESS = zeroAddress;
 export const __HYPE_ADDRESS = '0x0000000000000000000000000000000000000999';
 /** Synthetic sentinel the Gondi API uses for native ETH on the Robinhood chain. */
 export const __RETH_ADDRESS = '0x0000000000000000000000000000000000004663';
+/** Synthetic sentinel the Gondi API uses for native ETH on Ink. */
+export const __IETH_ADDRESS = '0x0000000000000000000000000000000000057073';
 
 /**
  * Whether a currency address returned by the Gondi API represents a chain's native currency.
  *
- * The zero address only marks native ETH on Ethereum; HyperEVM and Robinhood orders carry the
+ * The zero address only marks native ETH on Ethereum; orders on other chains carry the
  * synthetic sentinels above instead, so never compare a currency address against the zero
  * address to decide native-ness.
  */
 export const isNativeCurrency = (address: Address) =>
-  [__ETH_ADDRESS, __HYPE_ADDRESS, __RETH_ADDRESS].some((nativeAddress) =>
+  [__ETH_ADDRESS, __HYPE_ADDRESS, __RETH_ADDRESS, __IETH_ADDRESS].some((nativeAddress) =>
     areSameAddress(address, nativeAddress),
   );
