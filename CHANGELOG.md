@@ -1,3 +1,32 @@
+# New Features 0.77.0
+
+## Important
+
+`gondi.makeDeal` can check the order the API returns before the wallet signs it. Existing calls keep working.
+
+## Table of Contents
+
+- [Check a deal before signing it](#check-a-deal-before-signing-it)
+
+## Check a deal before signing it
+
+**Description:**
+
+- NEW: `gondi.makeDeal(dealInput, { checkOrder })` calls `checkOrder` with the EIP-712 typed data of the deal's Seaport order just before the wallet signs it. When it throws or rejects, the wallet is not asked to sign, nothing is published, and `makeDeal` rejects with the same error.
+
+```typescript
+await gondi.makeDeal(dealInput, {
+  checkOrder: ({ message }) => {
+    const { endTime } = message as { endTime: string };
+    if (BigInt(endTime) !== dealInput.expiration) throw new Error('The deal ends at another time');
+  },
+});
+```
+
+**Migration Steps:**
+
+- None.
+
 # Bug Fixes 0.76.3
 
 ## Important
