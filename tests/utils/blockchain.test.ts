@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { TransactionReceiptNotFoundError, WaitForTransactionReceiptTimeoutError } from 'viem';
+import { hyperliquid, mainnet, robinhood, sepolia } from 'viem/chains';
 
 import { getBlockNumberAtOrBefore, withRetriedReceiptWait } from '@/utils/blockchain';
 
@@ -82,15 +83,33 @@ describe('getBlockNumberAtOrBefore', () => {
       getBlock: async () => latest,
     }) as unknown as Parameters<typeof getBlockNumberAtOrBefore>[0];
 
-  test('steps back one block per 12 seconds on mainnet', async () => {
-    expect(await getBlockNumberAtOrBefore(chain(1), 50_000n - 1_200n)).toBe(900n);
+  test.each([mainnet, sepolia])('steps back one block per 12 seconds on $name', async ({ id }) => {
+    expect(await getBlockNumberAtOrBefore(chain(id), 50_000n - 1_200n)).toBe(900n);
   });
 
-  test('steps back four blocks per second on any other chain', async () => {
-    expect(await getBlockNumberAtOrBefore(chain(999), 50_000n - 100n)).toBe(600n);
+  test('steps back four blocks per second on HyperEVM', async () => {
+    expect(await getBlockNumberAtOrBefore(chain(hyperliquid.id), 50_000n - 100n)).toBe(596n);
+  });
+
+  test.each([robinhood.id, 31_337])('steps back ten blocks per second on chain %d', async (id) => {
+    expect(await getBlockNumberAtOrBefore(chain(id), 50_000n - 50n)).toBe(490n);
+  });
+
+  test('never lands after the first of the blocks that share the timestamp', async () => {
+    const timestampOf = (blockNumber: bigint) => blockNumber / 10n;
+    const client = {
+      chain: robinhood,
+      getBlock: async () => ({ number: 100_009n, timestamp: timestampOf(100_009n) }),
+    } as unknown as Parameters<typeof getBlockNumberAtOrBefore>[0];
+
+    const oneHourAgo = timestampOf(100_009n) - 3_600n;
+
+    expect(await getBlockNumberAtOrBefore(client, oneHourAgo)).toBeLessThanOrEqual(
+      oneHourAgo * 10n,
+    );
   });
 
   test('stops at the first block', async () => {
-    expect(await getBlockNumberAtOrBefore(chain(999), 0n)).toBe(0n);
+    expect(await getBlockNumberAtOrBefore(chain(hyperliquid.id), 0n)).toBe(0n);
   });
 });
